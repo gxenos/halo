@@ -8,6 +8,7 @@ import platform
 import shutil
 import unittest
 
+from binary_writing.grpo_v3 import build_group, summarize_rollouts
 from binary_writing.replay_v3 import REPLAY_SHARES, oasst_conversations, replay_row, select_replay
 from binary_writing.task_a_compiler import compile_and_verify_task
 from binary_writing.task_a_procedural_v3 import (
@@ -179,6 +180,37 @@ class ReplayTest(unittest.TestCase):
         self.assertFalse(asked & {f"gsm8k question {i}" for i in range(20)})
         with self.assertRaises(RuntimeError):
             select_replay(sources, 400, split="train", seen_prompts=set(), fits=lambda m: True, seed=1)
+
+
+class GrpoGroupTest(unittest.TestCase):
+    def _samples(self, rewards: list[float], *, finish: str = "stop") -> list[dict]:
+        return [
+            {"content": "c", "reasoning": "r", "finish_reason": finish, "reward": r, "pass_all": r == 1.0}
+            for r in rewards
+        ]
+
+    def test_group_keeps_finished_samples_with_a_reward_spread(self) -> None:
+        cut = self._samples([0.0], finish="length")
+        group = build_group("p", self._samples([1.0, 0.2, 0.2, 0.9]) + cut)
+        assert group is not None
+        self.assertEqual(group["rewards"], [1.0, 0.2, 0.2, 0.9])
+        self.assertEqual(len(group["completions"]), 4)
+        self.assertEqual(group["completions"][0][0]["reasoning_content"], "r")
+
+    def test_tied_or_mostly_cut_groups_are_dropped(self) -> None:
+        self.assertIsNone(build_group("p", self._samples([0.2] * 8)))
+        self.assertIsNone(build_group("p", self._samples([1.0, 0.1]) + self._samples([0.0] * 6, finish="length")))
+
+    def test_summary_separates_the_tiers(self) -> None:
+        rows = [
+            {"ood_family": False, "samples": self._samples([1.0, 1.0])},
+            {"ood_family": True, "samples": self._samples([1.0, 0.0])},
+            {"ood_family": True, "samples": self._samples([0.0, 0.0])},
+        ]
+        summary = summarize_rollouts(rows)
+        self.assertEqual(summary["all"]["pass_rate"], 0.5)
+        self.assertEqual(summary["sft_families"]["all_solved"], 1)
+        self.assertEqual(summary["rl_only_families"]["none_solved"], 1)
 
 
 if __name__ == "__main__":

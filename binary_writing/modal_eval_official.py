@@ -169,7 +169,7 @@ def eval_single_model_official(
     disasm_turns: int = 1,
     out_subdir: str = OFFICIAL_OUT_DIR,
 ) -> dict[str, Any]:
-    """Download public HF model to local NVMe (zero tokens) and run official multi-seed evaluation."""
+    """Copy a volume checkpoint or a public HF model (zero tokens) to local NVMe and run the multi-seed evaluation."""
     if "/workspace" not in sys.path:
         sys.path.append("/workspace")
     from huggingface_hub import snapshot_download
@@ -211,17 +211,20 @@ def eval_single_model_official(
     if local_dir.exists():
         shutil.rmtree(local_dir, ignore_errors=True)
 
-    print(f"\n=== [{slug}] Downloading public model {model_id}@{revision} (zero token) ===", flush=True)
+    print(f"\n=== [{slug}] Fetching {model_id}@{revision} (zero token) ===", flush=True)
     t_dl = time.time()
     try:
-        snapshot_download(
-            repo_id=model_id,
-            revision=revision,
-            local_dir=str(local_dir),
-            token=False,
-            ignore_patterns=["*.pt", "optimizer*"],
-        )
-        print(f"[{slug}] Downloaded {model_id}@{revision} in {time.time() - t_dl:.1f}s", flush=True)
+        if Path(model_id).is_dir():
+            shutil.copytree(model_id, local_dir, ignore=shutil.ignore_patterns("*.pt", "optimizer*"))
+        else:
+            snapshot_download(
+                repo_id=model_id,
+                revision=revision,
+                local_dir=str(local_dir),
+                token=False,
+                ignore_patterns=["*.pt", "optimizer*"],
+            )
+        print(f"[{slug}] Fetched {model_id}@{revision} in {time.time() - t_dl:.1f}s", flush=True)
 
         mode = detect_eval_mode(str(local_dir), requested=req_mode)
         chat_tmpl = resolve_chat_template(str(local_dir), mode)

@@ -1,0 +1,56 @@
+# One round of V3 offline GRPO on Gemma 4 26B-A4B with 258 byte tokens: EP=4 on 4x B200.
+# binary_writing/modal_v3_grpo.py sets model_name_or_path, dataset and output_dir for each round.
+
+# --- Model ---
+attn_implementation: sdpa
+moe_balancing: none
+fp32_experts: false
+use_grouped_gemm: true
+pad_token: <pad>
+chat_template: /workspace/jinja-templates/gemma4/gemma4-reasoning-effort.jinja
+force_chat_template: true
+use_peft: false
+
+# --- Parallelism ---
+expert_parallel_size: 4
+
+# --- Objective ---
+# z_norm sums to zero in a group, so the ELF header every completion shares gets no net push.
+advantage_method: z_norm
+loss_type: dapo
+initial_min_log_prob: -0.5
+use_chunked_grpo_logprobs: true
+
+# --- Training ---
+num_train_epochs: 1.0
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 8
+gradient_checkpointing: true
+bf16: true
+learning_rate: 5.0e-06
+lr_scheduler_type: cosine
+warmup_steps: 10
+weight_decay: 0.01
+max_grad_norm: 1.0
+seed: 42
+
+# --- Sequence lengths ---
+max_prompt_length: 1024
+max_completion_length: 4096
+
+# --- Output ---
+eval_strategy: "no"
+save_strategy: epoch
+save_total_limit: 1
+save_only_model: true
+save_sharded_ep: false
+logging_steps: 5
+logging_first_step: true
+report_to: none
+generate_eval_examples: false
+
+# --- Data ---
+dataloader_num_workers: 2
+remove_unused_columns: false
+dataloader_drop_last: true

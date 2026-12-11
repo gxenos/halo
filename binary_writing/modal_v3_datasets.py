@@ -25,6 +25,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from binary_writing.replay_v3 import (  # noqa: E402
+    REPLAY_SHARES,
     gsm8k_conversations,
     instruct_conversations,
     oasst_conversations,
@@ -44,7 +45,11 @@ from binary_writing.task_a_procedural_v3 import (  # noqa: E402
     generate_v3_tasks,
     interleave_by_family,
 )
-from binary_writing.validate_stage1 import normalize_prompt_text, row_user_prompt_key  # noqa: E402
+from binary_writing.validate_stage1 import (  # noqa: E402
+    normalize_prompt_text,
+    row_user_prompt_key,
+    validate_stage1_dataset,
+)
 from binary_writing.validate_step1c import build_step1c_row  # noqa: E402
 from binary_writing.validate_v3 import (  # noqa: E402
     V3_MAX_ELF_BYTES,
@@ -63,6 +68,8 @@ GSM8K_PROBE = Path("/mnt/halo/evals/gsm8k_test100.jsonl")
 DATA_ROOT = Path("/mnt/halo/datasets")
 TASKS_PATH = DATA_ROOT / "v3_open_tasks" / "tasks.json"
 SFT_DIR = DATA_ROOT / "v3_open_sft"
+BRIDGE_SOURCE = DATA_ROOT / "stage1_byte_bridge"
+BRIDGE_DIR = DATA_ROOT / "v3_open_bridge"
 EVAL_RL_DIR = DATA_ROOT / "v3_open_eval_rl"
 SFT_REPO = "gxenos/halo-binary-v3-open-sft"
 EVAL_RL_REPO = "gxenos/halo-binary-v3-open-eval-rl"
@@ -255,6 +262,76 @@ def _save(out: Path, splits: dict[str, list[dict[str, Any]]], manifest: dict[str
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
 
+def _load_replay_sources() -> dict[str, dict[str, list[tuple[str, list[str]]]]]:
+    """Replay conversations per split and source; the first 100 GSM8K test items stay out, as the retention probe."""
+
+    def gsm8k(split: str) -> list[tuple[str, list[str]]]:
+        return list(gsm8k_conversations(load_dataset("openai/gsm8k", "main", split=split), split))
+
+    def oasst(split: str) -> list[tuple[str, list[str]]]:
+        return list(oasst_conversations(load_dataset("OpenAssistant/oasst2", split=split)))
+
+    instruct = list(instruct_conversations(load_dataset("bigcode/self-oss-instruct-sc2-exec-filter-50k", split="train")))
+    return {
+        "val": {"oasst2": oasst("validation"), "gsm8k": gsm8k("test")[100:], "self_oss_instruct": instruct[:500]},
+        "train": {"oasst2": oasst("train"), "gsm8k": gsm8k("train"), "self_oss_instruct": instruct[500:]},
+    }
+
+
+@app.function(image=image, cpu=4, memory=32768, volumes={"/mnt/halo": volume}, timeout=3600)
+def build_bridge() -> dict[str, Any]:
+    """Rebuild the Stage 1 byte-bridge data around its programmatic rows, with replay no proprietary model answered."""
+    volume.reload()
+    tokenizer = AutoTokenizer.from_pretrained(TOKENIZER_DIR)
+    sources = _load_replay_sources()
+    probe = [json.loads(line)["question"] for line in GSM8K_PROBE.read_text(encoding="utf-8").splitlines() if line]
+    seen = {normalize_prompt_text(p) for p in probe}
+
+    def fits(messages: list[dict[str, Any]]) -> bool:
+        text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=False)
+        return len(tokenizer.encode(text, add_special_tokens=False)) <= 3800
+
+    def load_split(name: str) -> tuple[list[dict[str, Any]], int]:
+        # Iterating the file splits on "\n" alone; str.splitlines would cut rows at the Unicode separators they hold.
+        with (BRIDGE_SOURCE / f"{name}.jsonl").open(encoding="utf-8") as lines:
+            rows = [json.loads(line) for line in lines]
+        kept = [r for r in rows if r["category"] != "general_replay"]
+        seen.update(normalize_prompt_text(row_user_prompt_key(r)) for r in kept)
+        return kept, len(rows) - len(kept)
+
+    splits: dict[str, list[dict[str, Any]]] = {}
+    loaded = {name: load_split(name) for name in ("validation", "train")}
+    for (name, (kept, dropped)), split, seed in zip(loaded.items(), ("val", "train"), (311, 312), strict=True):
+        fresh = select_replay(sources[split], dropped, split=f"bridge_{split}", seen_prompts=seen, fits=fits, seed=seed)
+        rows = [
+            {
+                **{key: row[key] for key in ("id", "category", "subcategory", "source_id", "token_count")},
+                "messages": [{"role": m["role"], "content": m["content"]} for m in row["messages"]],
+            }
+            for row in kept + fresh
+        ]
+        random.Random(seed).shuffle(rows)
+        splits[name] = rows
+    manifest = validate_stage1_dataset(
+        splits["train"],
+        splits["validation"],
+        tokenizer,
+        min_byte_count=500,
+        target_train=25_000,
+        target_val=1_000,
+        max_tokens=V3_MAX_TOKENS,
+        check_token_budget=False,
+    )
+    manifest["replay_counts"] = dict(
+        Counter(r["subcategory"] for rows in splits.values() for r in rows if r["category"] == "general_replay")
+    )
+    if set(manifest["replay_counts"]) != set(REPLAY_SHARES):
+        raise RuntimeError(f"unexpected replay sources {manifest['replay_counts']}")
+    _save(BRIDGE_DIR, splits, manifest)
+    volume.commit()
+    return manifest
+
+
 @app.function(image=image, cpu=16, memory=65536, volumes={"/mnt/halo": volume}, timeout=3600)
 def build_datasets() -> dict[str, Any]:
     """Render the stored tasks into both datasets, add replay, run every gate and save to the volume."""
@@ -287,25 +364,15 @@ def build_datasets() -> dict[str, Any]:
     reserved = {normalize_prompt_text(p) for p in probe}
     seen = reserved | {normalize_prompt_text(row_user_prompt_key(r)) for r in val_rows + train_rows}
 
-    oasst = {split: list(oasst_conversations(load_dataset("OpenAssistant/oasst2", split=split)))
-             for split in ("validation", "train")}  # fmt: skip
-    gsm8k = {split: list(gsm8k_conversations(load_dataset("openai/gsm8k", "main", split=split), split))
-             for split in ("test", "train")}  # fmt: skip
-    instruct = list(
-        instruct_conversations(load_dataset("bigcode/self-oss-instruct-sc2-exec-filter-50k", split="train"))
-    )
+    sources = _load_replay_sources()
 
     def fits(messages: list[dict[str, Any]]) -> bool:
         return count_tokens(messages) <= V3_MAX_TOKENS
 
-    val_rows += select_replay(
-        {"oasst2": oasst["validation"], "gsm8k": gsm8k["test"][100:], "self_oss_instruct": instruct[:500]},
-        REPLAY_TARGETS["val"], split="val", seen_prompts=seen, fits=fits, seed=301,
-    )  # fmt: skip
-    train_rows += select_replay(
-        {"oasst2": oasst["train"], "gsm8k": gsm8k["train"], "self_oss_instruct": instruct[500:]},
-        REPLAY_TARGETS["train"], split="train", seen_prompts=seen, fits=fits, seed=302,
-    )  # fmt: skip
+    for split, rows, seed in (("val", val_rows, 301), ("train", train_rows, 302)):
+        rows += select_replay(
+            sources[split], REPLAY_TARGETS[split], split=split, seen_prompts=seen, fits=fits, seed=seed
+        )
     random.Random(303).shuffle(train_rows)
     random.Random(304).shuffle(val_rows)
     sft_manifest = {
@@ -428,10 +495,12 @@ def _merge_card(api: Any, repo: str, card: str) -> bytes:
 def main(stage: str, dry_run: bool = False) -> None:
     if stage == "tasks":
         result = build_tasks.remote(dry_run=dry_run)
+    elif stage == "bridge":
+        result = build_bridge.remote()
     elif stage == "datasets":
         result = build_datasets.remote()
     elif stage == "publish":
         result = publish.remote()
     else:
-        raise SystemExit(f"unknown stage {stage!r}: expected tasks, datasets or publish")
+        raise SystemExit(f"unknown stage {stage!r}: expected tasks, bridge, datasets or publish")
     print(json.dumps(result, indent=2))
