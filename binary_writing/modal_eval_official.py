@@ -26,9 +26,9 @@ TEMPLATE_LOCAL_PATH = REPO_ROOT / "jinja-templates" / "gemma4" / "gemma4-reasoni
 TEMPLATE_REMOTE_PATH = "/workspace/jinja-templates/gemma4/gemma4-reasoning-effort.jinja"
 
 VOLUME_NAME = "halo-gemma4"
-STEP1C_EVAL_JSONL = "/mnt/halo/datasets/step1c_eval_rl/eval.jsonl"
+EVAL_JSONL = "/mnt/halo/datasets/v3_open_eval_rl/eval.jsonl"
 GSM8K_PROBE_JSONL = "/mnt/halo/evals/gsm8k_test100.jsonl"
-OFFICIAL_OUT_DIR = "/mnt/halo/evals/official_step5"
+OFFICIAL_OUT_DIR = "/mnt/halo/evals/official_v3"
 
 DEFAULT_OFFICIAL_MODELS: tuple[dict[str, str], ...] = (
     {
@@ -39,23 +39,16 @@ DEFAULT_OFFICIAL_MODELS: tuple[dict[str, str], ...] = (
         "mode": "auto",
     },
     {
-        "slug": "stage2b",
-        "label": "Stage 2b SFT (old hex-less CoT)",
-        "model": "gxenos/gemma4-26b-byte258-stage2b",
+        "slug": "v3_sft",
+        "label": "V3 SFT (inline-byte CoT)",
+        "model": "gxenos/gemma4-26b-byte258-v3-sft",
         "revision": "main",
         "mode": "auto",
     },
     {
-        "slug": "stage2c_sft",
-        "label": "Stage 2c SFT (inline-byte CoT)",
-        "model": "gxenos/gemma4-26b-byte258-stage2c-sft",
-        "revision": "main",
-        "mode": "auto",
-    },
-    {
-        "slug": "step3v2_rl",
-        "label": "Step 3v2 GRPO RL (G=16, best ckpt-90)",
-        "model": "gxenos/gemma4-26b-byte258-step3v2-rl",
+        "slug": "v3_rl",
+        "label": "V3 offline GRPO",
+        "model": "gxenos/gemma4-26b-byte258-v3-rl",
         "revision": "main",
         "mode": "auto",
     },
@@ -64,7 +57,7 @@ DEFAULT_OFFICIAL_MODELS: tuple[dict[str, str], ...] = (
 app = modal.App("halo-binary-eval-official")
 volume = modal.Volume.from_name(VOLUME_NAME, create_if_missing=True, version=2)
 
-# Exact same base + run_commands layers as modal_stage2c_sft.py so Modal hits the warm cache.
+# Exact same base + run_commands layers as the SFT job so Modal hits the warm cache.
 vllm_image = (
     modal.Image.from_registry("public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0")
     .entrypoint([])
@@ -172,7 +165,7 @@ def eval_single_model_official(
     max_samples: int = 0,
     gsm8k_count: int = 100,
     fresh_count: int = 50,
-    fresh_seed: int = 500000,
+    fresh_seed: int = 4_000_000,
     disasm_turns: int = 1,
     out_subdir: str = OFFICIAL_OUT_DIR,
 ) -> dict[str, Any]:
@@ -186,7 +179,7 @@ def eval_single_model_official(
         detect_eval_mode,
         evaluate_model_on_server,
         load_gsm8k_rows,
-        load_step1c_eval_rows,
+        load_eval_rows,
         resolve_chat_template,
         run_with_managed_vllm,
     )
@@ -203,9 +196,9 @@ def eval_single_model_official(
     revision = spec.get("revision") or "main"
     req_mode = spec.get("mode") or "auto"
 
-    # Load held-out Step 1c eval (prefer cached volume copy if present, otherwise public HF Hub).
-    dataset_src = STEP1C_EVAL_JSONL if Path(STEP1C_EVAL_JSONL).is_file() else "gxenos/halo-binary-step1c-eval-rl"
-    eval_rows = load_step1c_eval_rows(dataset_src, split="eval", max_samples=max_samples)
+    # Load held-out eval (prefer cached volume copy if present, otherwise public HF Hub).
+    dataset_src = EVAL_JSONL if Path(EVAL_JSONL).is_file() else "gxenos/halo-binary-v3-open-eval-rl"
+    eval_rows = load_eval_rows(dataset_src, split="eval", max_samples=max_samples)
     gsm_src = GSM8K_PROBE_JSONL if Path(GSM8K_PROBE_JSONL).is_file() else None
     gsm8k_rows = load_gsm8k_rows(gsm8k_count, gsm8k_jsonl=gsm_src)
     fresh_rows = (
@@ -289,7 +282,7 @@ def eval_single_model_official(
     timeout=1800,
 )
 def verify_clean_cli_rerun(
-    model: str = "gxenos/gemma4-26b-byte258-step3v2-rl",
+    model: str = "gxenos/gemma4-26b-byte258-v3-rl",
     max_samples: int = 8,
     seeds: str = "42",
     gsm8k_count: int = 4,
@@ -409,8 +402,8 @@ def main(
     max_samples: int = 0,
     gsm8k_count: int = 100,
     fresh_count: int = 50,
-    fresh_seed: int = 500000,
-    disasm_slug: str = "step3v2_rl",
+    fresh_seed: int = 4_000_000,
+    disasm_slug: str = "v3_rl",
     out_subdir: str = OFFICIAL_OUT_DIR,
     verify_cli: bool = False,
     local_out: str = "",
@@ -418,7 +411,7 @@ def main(
     """Run official 3-seed Modal evaluation across selected models (or clean-CLI verification)."""
     if verify_cli:
         res = verify_clean_cli_rerun.remote(
-            model="gxenos/gemma4-26b-byte258-step3v2-rl",
+            model="gxenos/gemma4-26b-byte258-v3-rl",
             max_samples=max_samples or 8,
             seeds=seeds.split(",")[0].strip(),
             gsm8k_count=min(gsm8k_count, 4),

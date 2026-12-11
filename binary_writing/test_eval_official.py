@@ -19,7 +19,7 @@ from binary_writing.eval_official import (
     evaluate_model_on_server,
     extract_raw_binary_block,
     format_disasm_feedback,
-    load_step1c_eval_rows,
+    load_eval_rows,
     measure_reference_token_efficiency,
     run_two_turn_disasm_eval,
 )
@@ -125,18 +125,18 @@ class TestEvalOfficial(unittest.TestCase):
         self.assertGreater(te_hex["native_format_tok_per_byte"], 2.3)
 
     def test_fresh_procedural_rows_disjoint_and_valid(self) -> None:
-        fresh = build_fresh_procedural_rows(10, seed=500000)
+        fresh = build_fresh_procedural_rows(10, seed=4_000_000)
         self.assertEqual(len(fresh), 10)
         for row in fresh:
             self.assertEqual(row["origin"], "procedural")
             self.assertTrue(row["ood_family"])
-            self.assertTrue(500000 <= row["seed_idx"] < 1000000)
+            self.assertTrue(4_000_000 <= row["seed_idx"] < 5_000_000)
             self.assertTrue(len(row["public_tests"]) >= 2)
             self.assertTrue(len(row["hidden_tests"]) >= 2)
             self.assertIn("<bytes_start>", row["prompt"])
 
         # Exclude those exact params and verify zero overlap.
-        fresh2 = build_fresh_procedural_rows(10, seed=500000, eval_rows=fresh)
+        fresh2 = build_fresh_procedural_rows(10, seed=4_000_000, eval_rows=fresh)
         p1 = {r["params_key"] for r in fresh}
         p2 = {r["params_key"] for r in fresh2}
         self.assertEqual(len(p1 & p2), 0)
@@ -182,7 +182,7 @@ class TestEvalOfficial(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             jsonl_path = Path(tmpdir) / "eval.jsonl"
             jsonl_path.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
-            loaded = load_step1c_eval_rows(str(jsonl_path))
+            loaded = load_eval_rows(str(jsonl_path))
             self.assertEqual(len(loaded), 2)
 
             # Seed 42: proc_id_1 passes, proc_ood_1 fails Turn 1 then recovers on Turn 2!

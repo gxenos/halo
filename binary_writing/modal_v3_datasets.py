@@ -1,0 +1,435 @@
+"""Build the V3 SFT and eval/RL datasets on Modal CPU, gate them, and publish the result.
+
+modal run binary_writing/modal_v3_datasets.py --stage tasks
+modal run binary_writing/modal_v3_datasets.py --stage datasets
+modal run binary_writing/modal_v3_datasets.py --stage publish
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import random
+import sys
+import time
+from collections import Counter
+from collections.abc import Iterable
+from pathlib import Path
+from typing import Any
+
+import modal
+
+LOCAL_PKG_DIR = Path(__file__).resolve().parent
+REPO_ROOT = LOCAL_PKG_DIR.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from binary_writing.replay_v3 import (  # noqa: E402
+    gsm8k_conversations,
+    instruct_conversations,
+    oasst_conversations,
+    select_replay,
+)
+from binary_writing.task_a_compiler import compile_and_verify_task  # noqa: E402
+from binary_writing.task_a_cot import build_deterministic_cot_plan, build_task_a_sft_row  # noqa: E402
+from binary_writing.task_a_procedural_v3 import (  # noqa: E402
+    EVAL_ONLY_FAMILIES,
+    RL_ONLY_FAMILIES,
+    SEED_RANGE_V3_EVAL,
+    SEED_RANGE_V3_RL,
+    SEED_RANGE_V3_SFT_TRAIN,
+    SEED_RANGE_V3_SFT_VAL,
+    SFT_FAMILIES,
+    family_capacity,
+    generate_v3_tasks,
+    interleave_by_family,
+)
+from binary_writing.validate_stage1 import normalize_prompt_text, row_user_prompt_key  # noqa: E402
+from binary_writing.validate_step1c import build_step1c_row  # noqa: E402
+from binary_writing.validate_v3 import (  # noqa: E402
+    V3_MAX_ELF_BYTES,
+    V3_MAX_TOKENS,
+    V3_SFT_ORIGIN,
+    behavior_fingerprint,
+    validate_eval_rl,
+    validate_sft,
+    validate_tiers,
+)
+
+TEMPLATE_LOCAL_PATH = REPO_ROOT / "jinja-templates" / "gemma4" / "gemma4-reasoning-effort.jinja"
+TEMPLATE_REMOTE_PATH = "/workspace/jinja-templates/gemma4/gemma4-reasoning-effort.jinja"
+TOKENIZER_DIR = "/mnt/halo/models/gemma4-26b-byte258-init"
+GSM8K_PROBE = Path("/mnt/halo/evals/gsm8k_test100.jsonl")
+DATA_ROOT = Path("/mnt/halo/datasets")
+TASKS_PATH = DATA_ROOT / "v3_open_tasks" / "tasks.json"
+SFT_DIR = DATA_ROOT / "v3_open_sft"
+EVAL_RL_DIR = DATA_ROOT / "v3_open_eval_rl"
+SFT_REPO = "gxenos/halo-binary-v3-open-sft"
+EVAL_RL_REPO = "gxenos/halo-binary-v3-open-eval-rl"
+
+# Rows per tier; the rest of the SFT rows is replay.
+TARGETS = {"eval_ood": 192, "eval_id": 48, "rl_only": 400, "rl_id": 1200, "sft_val": 340, "sft_train": 8500}
+REPLAY_TARGETS = {"val": 60, "train": 1500}
+# A family joins eval, RL and SFT validation only if this many of 200 draws differ, so training keeps enough of it.
+WIDE_CAPACITY = 120
+
+app = modal.App("halo-binary-v3-datasets")
+volume = modal.Volume.from_name("halo-gemma4", version=2)
+# Every test run forks its process, so the verifying containers carry no Python packages.
+compile_image = (
+    modal.Image.debian_slim(python_version="3.12")
+    .apt_install("nasm", "binutils")
+    .env({"PYTHONPATH": "/workspace"})
+    .add_local_dir(LOCAL_PKG_DIR, remote_path="/workspace/binary_writing", ignore=["**/__pycache__"])
+)
+image = (
+    modal.Image.debian_slim(python_version="3.12")
+    .apt_install("gcc", "nasm", "binutils", "libc6-dev", "coreutils")
+    .pip_install(
+        "datasets>=5.0.1,<6.0.0",
+        "tokenizers>=0.23.1,<0.24.0",
+        "transformers>=5.24.1,<5.25.0",
+        "huggingface-hub>=1.0.0,<2.0.0",
+        "pyarrow",
+        "jinja2",
+        "sentencepiece",
+        "protobuf",
+    )
+    .env({"PYTHONPATH": "/workspace", "HF_HOME": "/mnt/halo/hf", "HF_DATASETS_CACHE": "/mnt/halo/hf/datasets"})
+    .add_local_dir(LOCAL_PKG_DIR, remote_path="/workspace/binary_writing", ignore=["**/__pycache__"])
+    .add_local_file(TEMPLATE_LOCAL_PATH, remote_path=TEMPLATE_REMOTE_PATH)
+)
+with image.imports():
+    from datasets import Dataset, DatasetDict, load_dataset
+    from huggingface_hub import HfApi
+    from transformers import AutoTokenizer
+
+
+def _verify_candidate(task: dict[str, Any]) -> dict[str, Any]:
+    """Compile and test one candidate; a failure comes back with `ok` False and its error."""
+    result = compile_and_verify_task(task)
+    if not result["ok"]:
+        return {**result, "family": task["family"]}
+    if result["file_size"] > V3_MAX_ELF_BYTES:
+        return {"ok": False, "task_id": task["task_id"], "family": task["family"], "error": "oversize"}
+    fingerprint = behavior_fingerprint(base64.b64decode(result["elf_b64"]))
+    return {**result, "ood_family": task["ood_family"], "cot_plan": task.get("cot_plan"), "fingerprint": fingerprint}
+
+
+@app.function(image=compile_image, cpu=1, memory=1024, timeout=1800, max_containers=80)
+def verify_chunk(tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [_verify_candidate(task) for task in tasks]
+
+
+def _candidates() -> dict[str, list[dict[str, Any]]]:
+    """Candidate tasks per tier; held-out tiers draw their parameters first."""
+    wide = [(name, fn) for name, fn in SFT_FAMILIES if family_capacity(fn) >= WIDE_CAPACITY]
+    print(f"[v3] {len(wide)}/{len(SFT_FAMILIES)} SFT families are wide enough to share with eval and RL", flush=True)
+    used: set[tuple[str, str]] = set()
+
+    def halves(seed_range: tuple[int, int]) -> tuple[tuple[int, int], tuple[int, int]]:
+        lo, hi = seed_range
+        return (lo, (lo + hi) // 2), ((lo + hi) // 2, hi)
+
+    eval_lo, eval_hi = halves(SEED_RANGE_V3_EVAL)
+    rl_lo, rl_hi = halves(SEED_RANGE_V3_RL)
+    plan = (
+        ("eval_ood", EVAL_ONLY_FAMILIES, "eval", eval_lo, 16, True, "procedural"),
+        ("eval_id", wide, "eval", eval_hi, 3, False, "procedural"),
+        ("rl_only", RL_ONLY_FAMILIES, "rl_train", rl_lo, 80, True, "procedural"),
+        ("rl_id", wide, "rl_train", rl_hi, 40, False, "procedural"),
+        ("sft_val", wide, "val", SEED_RANGE_V3_SFT_VAL, 12, False, V3_SFT_ORIGIN),
+        ("sft_train", SFT_FAMILIES, "train", SEED_RANGE_V3_SFT_TRAIN, 195, False, V3_SFT_ORIGIN),
+    )
+    return {
+        tier: generate_v3_tasks(
+            families,
+            split=split,
+            seed_range=seeds,
+            per_family=per_family,
+            ood_family=ood,
+            used_params=used,
+            origin=origin,
+        )
+        for tier, families, split, seeds, per_family, ood, origin in plan
+    }
+
+
+def _select(tier: str, verified: list[dict[str, Any]], target: int, seen: dict[str, set[str]]) -> list[dict[str, Any]]:
+    """Take `target` tasks spread over families, dropping any whose binary, behavior or spec was taken already."""
+    chosen: list[dict[str, Any]] = []
+    duplicates: Counter[str] = Counter()
+    for task in interleave_by_family(verified):
+        keys = {
+            "elf_sha256": task["elf_sha256"],
+            "fingerprint": task["fingerprint"],
+            "spec": normalize_prompt_text(task["spec"]),
+        }
+        if any(value in seen[name] for name, value in keys.items()):
+            duplicates[task["family"]] += 1
+            continue
+        if len(chosen) == target:
+            break
+        for name, value in keys.items():
+            seen[name].add(value)
+        chosen.append(task)
+    counts = Counter(t["family"] for t in chosen)
+    print(
+        f"[v3 {tier}] {len(chosen)}/{target} from {len(verified)} verified, {len(counts)} families "
+        f"(largest {counts.most_common(3)}), duplicates dropped {duplicates.most_common(8)}",
+        flush=True,
+    )
+    if len(chosen) < target:
+        raise RuntimeError(f"{tier}: {len(chosen)} < {target} tasks")
+    return chosen
+
+
+@app.function(image=compile_image, cpu=2, memory=16384, volumes={"/mnt/halo": volume}, timeout=3600)
+def build_tasks(dry_run: bool = False) -> dict[str, Any]:
+    """Generate, compile, natively verify and select every Task A program, then store them on the volume."""
+    started = time.monotonic()
+    candidates = _candidates()
+    seen: dict[str, set[str]] = {"elf_sha256": set(), "fingerprint": set(), "spec": set()}
+    tiers: dict[str, list[dict[str, Any]]] = {}
+    failures: Counter[str] = Counter()
+    oversize: Counter[str] = Counter()
+    samples: dict[str, str] = {}
+    flat = [(tier, task) for tier, tasks in candidates.items() for task in tasks]
+    print(f"[v3] verifying {len(flat)} candidates ({time.monotonic() - started:.0f}s)", flush=True)
+    # Striding mixes cheap and expensive families in every chunk.
+    n_chunks = -(-len(flat) // 100)
+    chunks = [flat[start::n_chunks] for start in range(n_chunks)]
+    verified: dict[str, list[dict[str, Any]]] = {tier: [] for tier in candidates}
+    order = {task["task_id"]: rank for rank, (_, task) in enumerate(flat)}
+    results = verify_chunk.map([[task for _, task in chunk] for chunk in chunks])
+    for chunk, outcomes in zip(chunks, results, strict=True):
+        for (tier, _), outcome in zip(chunk, outcomes, strict=True):
+            verified[tier].append(outcome)
+    for outcomes in verified.values():
+        outcomes.sort(key=lambda outcome: order[outcome["task_id"]])
+    for outcomes in verified.values():
+        for result in outcomes:
+            if result["ok"]:
+                continue
+            if result["error"] == "oversize":
+                oversize[result["family"]] += 1
+            else:
+                failures[result["family"]] += 1
+                samples.setdefault(result["family"], f"{result['task_id']}: {result['error']}")
+    print(f"[v3] failures {dict(failures)}\n[v3] oversize {dict(oversize)}", flush=True)
+    for family, sample in samples.items():
+        print(f"  {family}: {sample}", flush=True)
+    if failures:
+        raise RuntimeError(f"{sum(failures.values())} candidates failed native verification")
+    for tier, target in TARGETS.items():
+        tiers[tier] = _select(tier, [r for r in verified[tier] if r["ok"]], target, seen)
+
+    separation = validate_tiers(
+        tiers["eval_ood"] + tiers["eval_id"], tiers["rl_only"] + tiers["rl_id"], tiers["sft_val"] + tiers["sft_train"]
+    )
+    print(f"[v3] {separation} in {time.monotonic() - started:.0f}s", flush=True)
+    if not dry_run:
+        TASKS_PATH.parent.mkdir(parents=True, exist_ok=True)
+        TASKS_PATH.write_text(json.dumps({"tiers": tiers, "separation": separation}), encoding="utf-8")
+        volume.commit()
+    return {**separation, **{tier: len(tasks) for tier, tasks in tiers.items()}}
+
+
+def _load_tokenizer() -> Any:
+    tokenizer = AutoTokenizer.from_pretrained(TOKENIZER_DIR)
+    if len(tokenizer) != 262402:
+        raise RuntimeError(f"expected 262402 tokens, got {len(tokenizer)}")
+    tokenizer.chat_template = Path(TEMPLATE_REMOTE_PATH).read_text(encoding="utf-8")
+    return tokenizer
+
+
+def _write_jsonl(path: Path, rows: Iterable[dict[str, Any]]) -> None:
+    path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
+
+
+def _save(out: Path, splits: dict[str, list[dict[str, Any]]], manifest: dict[str, Any]) -> None:
+    out.mkdir(parents=True, exist_ok=True)
+    DatasetDict({name: Dataset.from_list(rows) for name, rows in splits.items()}).save_to_disk(str(out / "hf_dataset"))
+    for name, rows in splits.items():
+        _write_jsonl(out / f"{name}.jsonl", rows)
+    (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+
+
+@app.function(image=image, cpu=16, memory=65536, volumes={"/mnt/halo": volume}, timeout=3600)
+def build_datasets() -> dict[str, Any]:
+    """Render the stored tasks into both datasets, add replay, run every gate and save to the volume."""
+    volume.reload()
+    stored = json.loads(TASKS_PATH.read_text(encoding="utf-8"))
+    tiers, separation = stored["tiers"], stored["separation"]
+    tasks_by_id = {t["task_id"]: t for tasks in tiers.values() for t in tasks}
+    tokenizer = _load_tokenizer()
+
+    eval_tasks = tiers["eval_ood"] + tiers["eval_id"]
+    rl_tasks = interleave_by_family(tiers["rl_only"] + tiers["rl_id"])
+    eval_rows = [build_step1c_row(t, split="eval", prompt_idx=i) for i, t in enumerate(eval_tasks)]
+    rl_rows = [build_step1c_row(t, split="rl_train", prompt_idx=i) for i, t in enumerate(rl_tasks)]
+    eval_rl_manifest = {**validate_eval_rl(eval_rows, rl_rows, tasks_by_id), **separation}
+
+    def count_tokens(messages: list[dict[str, Any]]) -> int:
+        text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=False)
+        return len(tokenizer.encode(text, add_special_tokens=False))
+
+    def sft_rows(tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        rows = []
+        for index, task in enumerate(tasks):
+            plan = task["cot_plan"] or build_deterministic_cot_plan(task)
+            rows.append(build_task_a_sft_row(task, plan, prompt_idx=index))
+        return rows
+
+    held_out_prompts = {r["prompt"] for r in eval_rows + rl_rows}
+    probe = [json.loads(line)["question"] for line in GSM8K_PROBE.read_text(encoding="utf-8").splitlines() if line]
+    val_rows, train_rows = sft_rows(tiers["sft_val"]), sft_rows(tiers["sft_train"])
+    reserved = {normalize_prompt_text(p) for p in probe}
+    seen = reserved | {normalize_prompt_text(row_user_prompt_key(r)) for r in val_rows + train_rows}
+
+    oasst = {split: list(oasst_conversations(load_dataset("OpenAssistant/oasst2", split=split)))
+             for split in ("validation", "train")}  # fmt: skip
+    gsm8k = {split: list(gsm8k_conversations(load_dataset("openai/gsm8k", "main", split=split), split))
+             for split in ("test", "train")}  # fmt: skip
+    instruct = list(
+        instruct_conversations(load_dataset("bigcode/self-oss-instruct-sc2-exec-filter-50k", split="train"))
+    )
+
+    def fits(messages: list[dict[str, Any]]) -> bool:
+        return count_tokens(messages) <= V3_MAX_TOKENS
+
+    val_rows += select_replay(
+        {"oasst2": oasst["validation"], "gsm8k": gsm8k["test"][100:], "self_oss_instruct": instruct[:500]},
+        REPLAY_TARGETS["val"], split="val", seen_prompts=seen, fits=fits, seed=301,
+    )  # fmt: skip
+    train_rows += select_replay(
+        {"oasst2": oasst["train"], "gsm8k": gsm8k["train"], "self_oss_instruct": instruct[500:]},
+        REPLAY_TARGETS["train"], split="train", seen_prompts=seen, fits=fits, seed=302,
+    )  # fmt: skip
+    random.Random(303).shuffle(train_rows)
+    random.Random(304).shuffle(val_rows)
+    sft_manifest = {
+        **validate_sft(
+            train_rows,
+            val_rows,
+            tokenizer,
+            tasks_by_id=tasks_by_id,
+            held_out_tasks=eval_tasks + rl_tasks,
+            held_out_prompts=held_out_prompts,
+            reserved_replay_prompts=set(probe),
+            check_token_budget=True,
+        ),
+        **separation,
+        "replay_counts": dict(Counter(r["family"] for r in train_rows + val_rows if r["category"] != "task_a")),
+    }
+    _save(EVAL_RL_DIR, {"eval": eval_rows, "rl_train": rl_rows}, eval_rl_manifest)
+    _save(SFT_DIR, {"train": train_rows, "validation": val_rows}, sft_manifest)
+    _write_jsonl(SFT_DIR / "verified_tasks.jsonl", (t for tier in ("sft_val", "sft_train") for t in tiers[tier]))
+    volume.commit()
+    return {"sft": sft_manifest, "eval_rl": eval_rl_manifest}
+
+
+def _card(repo: str, body: str) -> str:
+    return f"""---
+license: apache-2.0
+language:
+- en
+tags:
+- halo
+- white-circle-halo-competition
+- gemma4
+- binary-writing
+- elf64
+---
+
+# {repo}
+
+{body}
+
+Made for the White Circle **Halo Competition** (`ft-gemma`), with Halo 1.3.0. Generation code: `binary_writing/` of the
+submission.
+"""
+
+
+def _sft_card(m: dict[str, Any]) -> str:
+    counts = m["train_category_counts"]
+    sizes = m["train_elf_size_stats"]
+    return _card(
+        SFT_REPO,
+        f"""\
+SFT data that teaches `google/gemma-4-26B-A4B-it`, extended with 258 byte tokens, to write Linux x86-64 ELF64 programs
+byte by byte. Every Task A row comes from a deterministic Python/NASM generator, and no language model was sampled for a
+task, a solution or a reasoning trace. The generator code was written with coding agents (Gemini and Claude).
+
+- **Train:** {m["train_rows"]:,} rows ({counts["task_a"]:,} Task A, {counts["general_replay"]:,} general replay), {m["total_train_tokens"]:,} tokens, {m["train_unique_families"]} Task A families
+- **Validation:** {m["val_rows"]:,} rows, {m["total_val_tokens"]:,} tokens
+- **Programs:** {sizes["min"]} to {sizes["max"]} bytes, median {sizes["median"]}; {m["reexecution_verified_rows"]:,} re-executed natively against all their tests, and {m["inline_byte_verified_rows"]:,} reasoning traces rebuild their binary bit for bit
+- **Replay:** {", ".join(f"`{k}` {v:,}" for k, v in m["replay_counts"].items())}. Sources: `OpenAssistant/oasst2` (human turns, Apache-2.0), `openai/gsm8k` (human-written solutions, MIT; its annotators could start from GPT-3-generated seed questions) and `bigcode/self-oss-instruct-sc2-exec-filter-50k` (StarCoder2 output, ODC-BY)
+- **Overlap with the eval and RL sets:** none in id, binary, test behavior, specification, prompt or parameters, and no program behaves like an eval or RL program on a fixed set of probe inputs""",
+    )
+
+
+def _eval_rl_card(m: dict[str, Any]) -> str:
+    return _card(
+        EVAL_RL_REPO,
+        f"""\
+Held-out evaluation tasks and RL prompts for writing Linux x86-64 ELF64 programs byte by byte. Every task comes from a
+deterministic Python/NASM generator with exact oracles, and no language model was sampled for it. The generator code was
+written with coding agents (Gemini and Claude).
+
+- **eval:** {m["eval_rows"]} tasks. {m["eval_ood_counts"]["ood"]} ({m["eval_ood_fraction"]:.0%}) belong to {m["eval_ood_families"]} families that occur in neither the SFT data nor `rl_train`
+- **rl_train:** {m["rl_rows"]:,} prompts from {m["rl_unique_families"]} families, {m["rl_ood_counts"]["ood"]} of them from families that SFT never saw
+- **Tests:** {m["eval_test_count_range"][0]} to {m["eval_test_count_range"][1]} per task, split into public and hidden; {m["reexecution_verified_rows"]:,} reference binaries re-executed natively
+- **Separation:** the eval's held-out families share no specification wording and no instruction sequence (constants masked) with training data, and no eval program behaves like a training program on a fixed set of probe inputs
+- **Fresh items:** `python binary_writing/task_a_procedural_v3.py --count 48 --seed 4000000 --out fresh.jsonl`""",
+    )
+
+
+@app.function(
+    image=image,
+    cpu=4,
+    memory=16384,
+    volumes={"/mnt/halo": volume},
+    secrets=[modal.Secret.from_name("huggingface-secret")],
+    timeout=1800,
+)
+def publish() -> dict[str, str]:
+    """Upload both validated datasets to public Hub repositories."""
+    volume.reload()
+    api = HfApi()
+    commits = {}
+    for repo, folder, card in ((SFT_REPO, SFT_DIR, _sft_card), (EVAL_RL_REPO, EVAL_RL_DIR, _eval_rl_card)):
+        manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+        if not manifest["gates_passed"]:
+            raise RuntimeError(f"{folder} did not pass its gates")
+        api.create_repo(repo, repo_type="dataset", private=False, exist_ok=True)
+        if api.repo_info(repo, repo_type="dataset").private:
+            raise RuntimeError(f"{repo} exists and is private")
+        DatasetDict.load_from_disk(str(folder / "hf_dataset")).push_to_hub(repo, private=False)
+        for name, content in (
+            ("manifest.json", (folder / "manifest.json").read_bytes()),
+            ("README.md", _merge_card(api, repo, card(manifest))),
+        ):
+            api.upload_file(path_or_fileobj=content, path_in_repo=name, repo_id=repo, repo_type="dataset")
+        commits[repo] = api.repo_info(repo, repo_type="dataset").sha
+    return commits
+
+
+def _merge_card(api: Any, repo: str, card: str) -> bytes:
+    """Keep the `configs` block push_to_hub wrote, which maps splits to files."""
+    written = Path(api.hf_hub_download(repo, "README.md", repo_type="dataset")).read_text(encoding="utf-8")
+    header = written.split("---")[1].strip("\n")
+    return card.replace("---\nlicense:", f"---\n{header}\nlicense:", 1).encode()
+
+
+@app.local_entrypoint()
+def main(stage: str, dry_run: bool = False) -> None:
+    if stage == "tasks":
+        result = build_tasks.remote(dry_run=dry_run)
+    elif stage == "datasets":
+        result = build_datasets.remote()
+    elif stage == "publish":
+        result = publish.remote()
+    else:
+        raise SystemExit(f"unknown stage {stage!r}: expected tasks, datasets or publish")
+    print(json.dumps(result, indent=2))

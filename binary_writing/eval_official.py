@@ -9,12 +9,12 @@ Supports:
   `byte_tokens` for `+258` byte-token checkpoints `gxenos/gemma4-26b-byte258-*`).
 - Managed local `vllm serve` lifecycle (or connecting to an existing `--base-url`).
 - Configurable multi-seed evaluation (default 3 seeds: 42,43,44) on
-  `gxenos/halo-binary-step1c-eval-rl` (`eval`, 260 tasks).
+  `gxenos/halo-binary-v3-open-eval-rl` (`eval`, 240 tasks, 80% from families no training data holds).
 - Native isolated Linux x86-64 ELF64 execution grading (pluggable for Modal network-blocked sandboxes).
 - Full metrics: Pass@1 (overall, ID-family/OOD-family), Pass@K across seeds,
   valid_elf64, exec_clean, pass_frac, obj (hierarchical RL reward), binary-block token efficiency
   (tok/byte via vLLM `/tokenize`), inline-byte copy fidelity, GSM8K retention, optional fresh unseen
-  procedural tasks (`SEED_RANGE_STEP1C_FRESH`), and optional 2-turn `objdump -d` disassembly feedback.
+  procedural tasks (`SEED_RANGE_V3_FRESH`), and optional 2-turn `objdump -d` disassembly feedback.
 """
 
 from __future__ import annotations
@@ -82,11 +82,10 @@ from binary_writing.task_a_compiler import (  # noqa: E402
     decode_test_case,
 )
 from binary_writing.task_a_cot import format_task_a_user_prompt  # noqa: E402
-from binary_writing.task_a_procedural import SEED_RANGE_STEP1C_FRESH  # noqa: E402
-from binary_writing.task_a_procedural_step1c import generate_fresh_eval_tasks  # noqa: E402
+from binary_writing.task_a_procedural_v3 import SEED_RANGE_V3_FRESH, generate_fresh_v3_tasks  # noqa: E402
 from binary_writing.validate_step1c import split_public_hidden_tests  # noqa: E402
 
-DEFAULT_EVAL_DATASET = "gxenos/halo-binary-step1c-eval-rl"
+DEFAULT_EVAL_DATASET = "gxenos/halo-binary-v3-open-eval-rl"
 DEFAULT_EVAL_SPLIT = "eval"
 DEFAULT_SEEDS = "42,43,44"
 DEFAULT_TEMPLATE_REL = Path("jinja-templates/gemma4/gemma4-reasoning-effort.jinja")
@@ -320,13 +319,13 @@ def _normalize_eval_row(raw: dict[str, Any], idx: int) -> dict[str, Any]:
     return row
 
 
-def load_step1c_eval_rows(
+def load_eval_rows(
     dataset: str = DEFAULT_EVAL_DATASET,
     *,
     split: str = DEFAULT_EVAL_SPLIT,
     max_samples: int = 0,
 ) -> list[dict[str, Any]]:
-    """Load Step 1c eval rows from local JSONL, local HF dir, or public HF Hub without requiring tokens."""
+    """Load eval rows from local JSONL, local HF dir, or public HF Hub without requiring tokens."""
     p = Path(dataset)
     raw_rows: list[dict[str, Any]] = []
     if p.is_file():
@@ -417,10 +416,10 @@ def load_gsm8k_rows(count: int = 100, *, gsm8k_jsonl: str | None = None) -> list
 def build_fresh_procedural_rows(
     count: int,
     *,
-    seed: int = SEED_RANGE_STEP1C_FRESH[0],
+    seed: int = SEED_RANGE_V3_FRESH[0],
     eval_rows: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
-    """Generate fresh unseen OOD procedural tasks strictly in SEED_RANGE_STEP1C_FRESH [500000, 1000000)."""
+    """Generate fresh unseen OOD procedural tasks strictly in SEED_RANGE_V3_FRESH."""
     if count <= 0:
         return []
 
@@ -432,7 +431,7 @@ def build_fresh_procedural_rows(
             raw_pk = pk.split(":", 1)[1] if ":" in pk else pk
             forbidden_params.add((fam, raw_pk))
 
-    raw_tasks = generate_fresh_eval_tasks(count, seed=seed, forbidden_param_keys=forbidden_params)
+    raw_tasks = generate_fresh_v3_tasks(count, seed=seed, forbidden_param_keys=forbidden_params)
     out: list[dict[str, Any]] = []
     for idx, t in enumerate(raw_tasks):
         pub, hid, ordered = split_public_hidden_tests(t["tests"], n_public=3)
@@ -1602,7 +1601,7 @@ def evaluate_model_on_server(
     # 1. Measure exact tokenizer binary-block efficiency on deterministic 32-ELF corpus.
     token_efficiency = measure_reference_token_efficiency(base_url, served_model_name, mode)
 
-    # 2. Multi-seed held-out Step 1c eval (260 tasks).
+    # 2. Multi-seed held-out eval.
     seed_reports: list[dict[str, Any]] = []
     per_seed_pass_by_id: dict[int, dict[str, bool]] = {}
     first_seed_gens: list[dict[str, Any]] | None = None
@@ -1727,7 +1726,7 @@ def evaluate_model_on_server(
             flush=True,
         )
 
-    # 4. Optional fresh unseen procedural items (SEED_RANGE_STEP1C_FRESH).
+    # 4. Optional fresh unseen procedural items (SEED_RANGE_V3_FRESH).
     fresh_summary: dict[str, Any] | None = None
     if fresh_rows:
         fresh_tests = {r["id"]: r["tests"] for r in fresh_rows}
@@ -1770,7 +1769,7 @@ def evaluate_model_on_server(
             fresh_pass_by_id[seed] = {g["id"]: bool(fgrade_by_id[g["id"]]["pass_all"]) for g in fgens}
         fresh_summary = {
             "count": len(fresh_rows),
-            "seed_range": list(SEED_RANGE_STEP1C_FRESH),
+            "seed_range": list(SEED_RANGE_V3_FRESH),
             "summary": aggregate_multiseed_reports(fresh_seed_reports, fresh_pass_by_id, fresh_meta),
             "per_seed": fresh_seed_reports,
         }
@@ -1845,7 +1844,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--temperature", type=float, default=0.2, help="Sampling temperature (default: 0.2; 0.0=greedy).")
     parser.add_argument("--top-p", type=float, default=0.95, help="Top-p nucleus sampling (used when temperature > 0).")
     parser.add_argument("--max-tokens", type=int, default=5120, help="Max completion tokens per task (default: 5120).")
-    parser.add_argument("--max-samples", type=int, default=0, help="Optional cap on eval tasks (0 = all 260).")
+    parser.add_argument("--max-samples", type=int, default=0, help="Optional cap on eval tasks (0 = all).")
     parser.add_argument("--max-workers", type=int, default=16, help="Concurrent vLLM HTTP requests.")
     parser.add_argument("--grade-workers", type=int, default=8, help="Local x86-64 ELF grading worker processes.")
     parser.add_argument("--gsm8k-count", type=int, default=100, help="GSM8K test items for retention probe (0=skip).")
@@ -1854,8 +1853,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--fresh-seed",
         type=int,
-        default=SEED_RANGE_STEP1C_FRESH[0],
-        help="Start seed in SEED_RANGE_STEP1C_FRESH [500000, 1000000).",
+        default=SEED_RANGE_V3_FRESH[0],
+        help="Start seed in SEED_RANGE_V3_FRESH.",
     )
     parser.add_argument(
         "--disasm-turns",
@@ -1897,7 +1896,7 @@ def main(argv: list[str] | None = None) -> None:
         flush=True,
     )
 
-    eval_rows = load_step1c_eval_rows(args.dataset, split=args.split, max_samples=args.max_samples)
+    eval_rows = load_eval_rows(args.dataset, split=args.split, max_samples=args.max_samples)
     gsm8k_rows = load_gsm8k_rows(args.gsm8k_count, gsm8k_jsonl=args.gsm8k_jsonl)
     fresh_rows = (
         build_fresh_procedural_rows(args.fresh_count, seed=args.fresh_seed, eval_rows=eval_rows)

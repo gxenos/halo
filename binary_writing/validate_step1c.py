@@ -186,6 +186,8 @@ def validate_step1c_dataset(
     forbidden_prompts: set[str] | None = None,
     forbidden_param_keys: set[tuple[str, str]] | None = None,
     forbidden_task_ids: set[str] | None = None,
+    eval_seed_range: tuple[int, int] = SEED_RANGE_STEP1C_EVAL,
+    rl_seed_range: tuple[int, int] = SEED_RANGE_STEP1C_RL,
     verified_tasks_by_id: dict[str, dict[str, Any]] | None = None,
     verify_execution: bool = False,
     generated_with: list[str] | None = None,
@@ -374,8 +376,8 @@ def validate_step1c_dataset(
             "hid_counts": sorted(hid_counts),
         }
 
-    ev_info = _inspect_split(eval_rows, "eval", SEED_RANGE_STEP1C_EVAL)
-    rl_info = _inspect_split(rl_rows, "rl_train", SEED_RANGE_STEP1C_RL)
+    ev_info = _inspect_split(eval_rows, "eval", eval_seed_range)
+    rl_info = _inspect_split(rl_rows, "rl_train", rl_seed_range)
 
     # Strict eval <-> rl_train cross-split disjointness gates.
     id_overlap = ev_info["ids"] & rl_info["ids"]

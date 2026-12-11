@@ -453,6 +453,66 @@ def verify_cot_inline_bytes(
     return True, "ok"
 
 
+def build_deterministic_cot_plan(task: dict[str, Any]) -> dict[str, str]:
+    """Derive an algorithm plan and register map from a verified task's spec and disassembly."""
+    insns = task.get("insns") or []
+    spec = " ".join(str(task.get("spec") or "").split())
+    ro_len = len(base64.b64decode(task.get("rodata_b64", "")))
+    code_size = int(task.get("code_size", 0))
+
+    stack_bytes = 0
+    has_rip = False
+    has_call = False
+    back_jumps = 0
+    regs_seen: list[str] = []
+    reg_order = ("rbx", "rbp", "r12", "r13", "r14", "r15", "r8", "r9", "r10", "rsi", "rdi", "rdx", "rcx")
+    joined_asms = []
+    for addr, _, asm in insns:
+        a = str(asm).strip()
+        joined_asms.append(a.lower())
+        m_sub = re.match(r"sub\s+rsp\s*,\s*(0x[0-9a-f]+|\d+)", a, re.IGNORECASE)
+        if m_sub and stack_bytes == 0:
+            raw_v = m_sub.group(1)
+            stack_bytes = int(raw_v, 16) if raw_v.lower().startswith("0x") else int(raw_v, 10)
+        if "[rip" in a.lower():
+            has_rip = True
+        if a.lower().startswith("call "):
+            has_call = True
+        m_j = re.match(r"j[a-z]{1,3}\s+(?:0x)?([0-9a-f]+)$", a, re.IGNORECASE)
+        if m_j and int(m_j.group(1), 16) <= int(addr):
+            back_jumps += 1
+
+    blob = "\n".join(joined_asms)
+    for r in reg_order:
+        if re.search(rf"\b{r}(?:d|w|b)?\b", blob):
+            regs_seen.append(r)
+
+    details: list[str] = []
+    if stack_bytes > 0:
+        details.append(f"allocate a {stack_bytes}B stack frame")
+    if back_jumps > 0:
+        details.append(f"process stdin via {back_jumps} loop back-edge(s) using read(0)/write(1)")
+    else:
+        details.append("handle I/O directly with raw Linux syscalls read(0)/write(1)")
+    if has_rip and ro_len > 0:
+        details.append(f"address {ro_len}B of trailing .rodata via RIP-relative offsets")
+    if has_call:
+        details.append("factor formatting/helper logic into an internal call")
+    details.append(f"terminate cleanly via exit(60) ({code_size}B .text)")
+
+    algo = f"{spec} Implementation: " + ", ".join(details) + "."
+    reg_parts = ["rax=syscall_nr/ret"]
+    if stack_bytes > 0:
+        reg_parts.append(f"[rsp..rsp+{stack_bytes - 1}]=stack_buf")
+    preserved = [r for r in regs_seen if r in ("rbx", "rbp", "r12", "r13", "r14", "r15")]
+    if preserved:
+        reg_parts.append(f"callee-saved state={','.join(preserved)}")
+    scratch = [r for r in regs_seen if r in ("rdi", "rsi", "rdx", "rcx", "r8", "r9", "r10")]
+    if scratch:
+        reg_parts.append(f"syscall/scratch={','.join(scratch)}")
+    return {"algorithm_plan": algo, "register_map": "; ".join(reg_parts) + "."}
+
+
 def build_task_a_cot_text(
     task: dict[str, Any],
     cot_plan: dict[str, str],
