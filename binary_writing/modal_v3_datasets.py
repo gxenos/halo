@@ -101,7 +101,7 @@ image = (
 )
 with image.imports():
     from datasets import Dataset, DatasetDict, load_dataset
-    from huggingface_hub import HfApi
+    from huggingface_hub import DatasetCard, HfApi
     from transformers import AutoTokenizer
 
 
@@ -416,10 +416,12 @@ def publish() -> dict[str, str]:
 
 
 def _merge_card(api: Any, repo: str, card: str) -> bytes:
-    """Keep the `configs` block push_to_hub wrote, which maps splits to files."""
-    written = Path(api.hf_hub_download(repo, "README.md", repo_type="dataset")).read_text(encoding="utf-8")
-    header = written.split("---")[1].strip("\n")
-    return card.replace("---\nlicense:", f"---\n{header}\nlicense:", 1).encode()
+    """Carry over the split metadata that push_to_hub wrote into the Hub's card."""
+    hub_card = DatasetCard.load(api.hf_hub_download(repo, "README.md", repo_type="dataset")).data.to_dict()
+    merged = DatasetCard(card)
+    for key in ("dataset_info", "configs"):
+        merged.data[key] = hub_card[key]
+    return str(merged).encode()
 
 
 @app.local_entrypoint()
