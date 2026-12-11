@@ -2,6 +2,7 @@
 
     modal run --detach binary_writing/modal_v3_sft.py --stage bridge
     modal run --detach binary_writing/modal_v3_sft.py --stage sft
+    modal run --detach binary_writing/modal_v3_sft.py --stage sft_epoch2   # resumes a run stopped after epoch 1
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ BASE_DIR = Path("/mnt/halo/models/gemma4-26b-byte258-init")
 CHECKPOINTS = Path("/mnt/halo/checkpoints")
 BRIDGE_DIR = CHECKPOINTS / "gemma4-26b-byte258-v3-bridge"
 SFT_DIR = CHECKPOINTS / "gemma4-26b-byte258-v3-sft"
+SFT_EPOCH2_DIR = CHECKPOINTS / "gemma4-26b-byte258-v3-sft-epoch2"
 BRIDGE_DATA = Path("/mnt/halo/datasets/v3_open_bridge/hf_dataset")
 SFT_DATA = Path("/mnt/halo/datasets/v3_open_sft/hf_dataset")
 # 262,144 base tokens and the 258 byte tokens, padded to a multiple of 64.
@@ -162,7 +164,25 @@ def train_sft() -> list[str]:
     )
 
 
+@app.function(image=image, gpu="B200:4", volumes={"/mnt/halo": volume}, timeout=5400)
+def train_sft_epoch2() -> list[str]:
+    """The second SFT epoch from the first epoch's weights, at the decaying half of the two-epoch schedule."""
+    return _train(
+        SFT_DIR / "checkpoint-805",
+        SFT_DATA,
+        SFT_EPOCH2_DIR,
+        ranks=4,
+        num_train_epochs=1.0,
+        learning_rate=5.0e-6,
+        gradient_accumulation_steps=2,
+        warmup_steps=10,
+        seed=43,
+        chat_template=TEMPLATE_REMOTE_PATH,
+        force_chat_template=True,
+    )
+
+
 @app.local_entrypoint()
 def main(stage: str) -> None:
-    train = {"bridge": train_bridge, "sft": train_sft}[stage]
+    train = {"bridge": train_bridge, "sft": train_sft, "sft_epoch2": train_sft_epoch2}[stage]
     print(json.dumps(train.remote(), indent=2))

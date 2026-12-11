@@ -213,11 +213,11 @@ def grade_rollouts(round_index: int) -> dict[str, Any]:
 
 
 @app.function(image=train_image, gpu="B200:4", volumes={"/mnt/halo": volume}, timeout=4800)
-def train_round(start: str, round_index: int, *, max_steps: int = -1) -> str:
-    """One epoch of offline GRPO over a round's groups; returns the checkpoint."""
+def train_round(start: str, round_index: int, *, attempt: str = "", max_steps: int = -1) -> str:
+    """One epoch of offline GRPO over a round's groups; returns the checkpoint. `attempt` names a retrain."""
     volume.reload()
     groups = ROUNDS_DIR / f"round{round_index}" / "groups"
-    out_dir = CHECKPOINTS / f"gemma4-26b-byte258-v3-grpo-round{round_index}"
+    out_dir = CHECKPOINTS / f"gemma4-26b-byte258-v3-grpo-round{round_index}{attempt}"
     if not (Path(start) / "config.json").is_file() or not groups.is_dir():
         raise FileNotFoundError(f"need a checkpoint at {start} and groups at {groups}")
     if list(out_dir.glob("checkpoint-*")):
@@ -257,6 +257,7 @@ def main(
     temperature: float = 1.0,
     budget_sec: int = 2700,
     max_steps: int = -1,
+    attempt: str = "",
 ) -> None:
     if stage == "rollout":
         result: Any = sample_rollouts.remote(
@@ -265,7 +266,7 @@ def main(
     elif stage == "grade":
         result = grade_rollouts.remote(round)
     elif stage == "train":
-        result = train_round.remote(start, round, max_steps=max_steps)
+        result = train_round.remote(start, round, attempt=attempt, max_steps=max_steps)
     else:
         raise SystemExit(f"unknown stage {stage!r}: expected rollout, grade or train")
     print(json.dumps(result, indent=2))

@@ -18,7 +18,9 @@ expert_parallel_size: 4
 # z_norm sums to zero in a group, so the ELF header every completion shares gets no net push.
 advantage_method: z_norm
 loss_type: dapo
-initial_min_log_prob: -0.5
+# Without a KL anchor at 5e-6 the mean probability of positive tokens fell from 0.81 to 0.52 within one round.
+kl_beta: 0.05
+min_log_prob: -1.0
 use_chunked_grpo_logprobs: true
 
 # --- Training ---
@@ -28,7 +30,7 @@ per_device_eval_batch_size: 1
 gradient_accumulation_steps: 8
 gradient_checkpointing: true
 bf16: true
-learning_rate: 5.0e-06
+learning_rate: 1.0e-06
 lr_scheduler_type: cosine
 warmup_steps: 10
 weight_decay: 0.01
