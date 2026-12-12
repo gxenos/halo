@@ -132,10 +132,10 @@ def candidates(reserved: list[dict[str, Any]]) -> list[dict[str, Any]]:
     ]
 
 
-def distinct_training_tasks(reserved: list[dict[str, Any]], verified: list[dict[str, Any]]):
+def distinct_training_tasks(reserved: list[dict[str, Any]], verified: list[dict[str, Any]], families=COMPOSITIONS):
     """Reject duplicate behavior and held-out templates, then alternate new and familiar families."""
     held = [t for t in reserved if t["split"] in ("eval", "dev")]
-    train_names = dict(SFT_FAMILIES + COMPOSITIONS).keys()
+    train_names = dict(SFT_FAMILIES + families).keys()
     unseen = [t for t in held if t["family"] not in train_names]
     specs = {spec_template(t["spec"]) for t in unseen}
     code = {code_template(t["insns"]) for t in unseen}
@@ -148,7 +148,7 @@ def distinct_training_tasks(reserved: list[dict[str, Any]], verified: list[dict[
     seen = set()
     for task in reserved:
         seen.update(signatures(task))
-    new = [t for t in verified if t["family"] in dict(COMPOSITIONS)]
+    new = [t for t in verified if t["family"] in dict(families)]
     old = [t for t in verified if t["family"] in dict(SFT_FAMILIES)]
     groups = [iter(interleave_by_family(group)) for group in (new, old)]
     while groups:

@@ -25,6 +25,7 @@ REPO_ROOT = LOCAL_PKG_DIR.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from binary_writing import training_v5  # noqa: E402
 from binary_writing.development import DEV_ROOT, development_candidates, load_development, select_development  # noqa: E402
 from binary_writing.jsonl_io import read_jsonl  # noqa: E402
 from binary_writing.replay_v3 import (  # noqa: E402
@@ -575,7 +576,7 @@ def build_development() -> dict[str, Any]:
 
 
 @app.function(image=image, cpu=4, memory=24576, volumes={"/mnt/halo": volume}, timeout=2400)
-def prepare_v4(dev_sha256: str) -> dict[str, Any]:
+def prepare_v4(dev_sha256: str, transfer: bool = False) -> dict[str, Any]:
     """Build the supervised continuation entirely on Modal. No teacher calls or generated replay."""
     volume.reload()
     dev = load_development(dev_sha256)
@@ -587,7 +588,7 @@ def prepare_v4(dev_sha256: str) -> dict[str, Any]:
     ):
         raise ValueError("reservation index mismatch")
     reserved = read_jsonl(reserved_path)
-    output = DATA_ROOT / "v4_a"
+    output = DATA_ROOT / ("v5_a" if transfer else "v4_a")
     if (output / "manifest.json").exists():
         raise FileExistsError("V4 data already prepared")
     model = Path("/mnt/halo/models/v3_sft")
@@ -617,10 +618,15 @@ def prepare_v4(dev_sha256: str) -> dict[str, Any]:
     if probe & prompts:
         raise ValueError("GSM8K probe overlap")
     prompts.update(probe)
-    raw = candidates(reserved)
+    target = 10000 if transfer else 5000
+    raw = training_v5.candidates() if transfer else candidates(reserved)
     verified = _verify_batches(raw, set())
     fresh = []
-    for task in distinct_training_tasks(reserved, verified):
+    selected = (
+        distinct_training_tasks(reserved, verified, training_v5.FAMILIES)
+        if transfer else distinct_training_tasks(reserved, verified)
+    )
+    for task in selected:
         plan = task["cot_plan"] or build_deterministic_cot_plan(task)
         row = build_task_a_sft_row(task, plan, prompt_idx=len(fresh))
         key = row_user_prompt_key(row)
@@ -631,9 +637,9 @@ def prepare_v4(dev_sha256: str) -> dict[str, Any]:
             continue
         prompts.add(key)
         fresh.append(row)
-        if len(fresh) == 5000:
+        if len(fresh) == target:
             break
-    if len(fresh) != 5000:
+    if len(fresh) != target:
         raise RuntimeError(f"only {len(fresh)} verified new examples survived")
     rows = previous + fresh + replay
     rng.shuffle(rows)
@@ -659,10 +665,10 @@ def prepare_v4(dev_sha256: str) -> dict[str, Any]:
 
 @app.local_entrypoint()
 def main(stage: str, dry_run: bool = False, dev_sha256: str = "") -> None:
-    if stage == "v4":
+    if stage in ("v4", "v5"):
         if len(dev_sha256) != 64:
             raise SystemExit("V4 preparation requires the frozen --dev-sha256")
-        result = prepare_v4.remote(dev_sha256)
+        result = prepare_v4.remote(dev_sha256, stage == "v5")
     elif stage == "development":
         result = build_development.remote()
     elif stage == "tasks":
@@ -672,7 +678,7 @@ def main(stage: str, dry_run: bool = False, dev_sha256: str = "") -> None:
     elif stage == "datasets":
         result = build_datasets.remote()
     else:
-        raise SystemExit(f"unknown stage {stage!r}: expected v4, development, tasks, bridge or datasets")
+        raise SystemExit(f"unknown stage {stage!r}: expected v5, v4, development, tasks, bridge or datasets")
     print(json.dumps(result, indent=2))
 
 

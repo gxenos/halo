@@ -44,3 +44,29 @@ modal run binary_writing/modal_eval_official.py::main --models all --seeds 42,43
 The last command runs the selected comparison using three independent B200 workers. Model revisions and per-seed metrics appear in [the console extract](results/official_v3.log) and aggregate metrics in [the comparison](results/official_v3.json). Full reports and predictions remain in evals/official_v3 on Modal. Fresh tasks use a separate seed range beginning at 4000000. GSM8K uses one greedy run. The optional second turn supplies disassembly feedback on the first seed only and contributes nothing to primary scoring.
 
 For one worker use the manifest command in an isolated disposable Halo environment with no secrets and network access disabled during execution of generated programs. For the base or SFT model change the model ID, omit the second turn and use an 8192-token context. The CLI smoke test used staged public files on isolated workers for base and round 1b with eight core tasks, two fresh tasks and four math items. The full comparison used the Modal wrapper with separate grading workers. Public evaluation prompts, tests and math inputs matched the volume copies. A complete cold-cache CLI rerun was not performed.
+
+## V5 transfer experiment
+
+We continued V4 step 840 for one epoch on four B200s with a peak learning rate of 3e-6 and 40 warmup steps. The new data varied the order of two to four arithmetic operations across four tasks. These were scalar expressions, byte transformations, sums and prefix sums. Formulas and procedural instructions shared a consistent register layout. NASM generated the targets and Python oracles supplied test results. No teacher model supplied labels. The 14,550 rows contain 10,000 new verified programs, 3,500 V3 training tasks and 1,050 OASST2 and GSM8K examples.
+
+The same seed 42 development screen required at least five more unfamiliar solves across two families, more than 40 overall solves, at least 38 familiar solves and at least 88 correct math answers. Neither candidate qualified for confirmation.
+
+| Checkpoint | Familiar / 48 | Unfamiliar / 192 | Clean runs on unfamiliar / 192 | Mean hidden test fraction on unfamiliar | GSM8K / 100 |
+|---|---:|---:|---:|---:|---:|
+| Round 1b | 40 | 0 | 15 | 0.0122 | 90 |
+| V4 step 840 | 41 | 0 | 37 | 0.0494 | 92 |
+| V5 step 633 | 37 | 0 | 63 | 0.0271 | 91 |
+| V5 step 1265 | 39 | 0 | 60 | 0.0374 | 92 |
+
+The final checkpoint gained one familiar task and lost two relative to round 1b. It ran cleanly on more unfamiliar tasks than its V4 parent but passed fewer hidden tests on average. No V5 weights were promoted. See [training and screening records](results/transfer_v5.json) for the distributions, exact split digest and paired outcomes.
+
+Run after the V4 stages on a fresh output volume populated with their inputs and checkpoints. Use the same profile and digest as above.
+
+```bash
+modal run binary_writing/modal_v3_datasets.py::main --stage v5 --dev-sha256 "$digest"
+modal run binary_writing/modal_v3_sft.py::main --stage v5
+for step in 633 1265
+do
+  modal run binary_writing/modal_eval_official.py::main --models "/mnt/halo/checkpoints/gemma4-26b-byte258-v5-a/checkpoint-$step" --seeds 42 --fresh-count 0 --disasm-slug none --dev-sha256 "$digest" --out-subdir /mnt/halo/evals/v4_dev/v5_a/seed42
+done
+```

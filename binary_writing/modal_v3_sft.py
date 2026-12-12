@@ -211,7 +211,42 @@ def train_v4() -> list[str]:
     )
 
 
+@app.function(image=image, gpu="B200:4", volumes={"/mnt/halo": volume}, timeout=4800)
+def train_v5() -> list[str]:
+    """Continue the verified midpoint/final V4 experiment with compositional examples."""
+    volume.reload()
+    data = Path("/mnt/halo/datasets/v5_a")
+    source = CHECKPOINTS / "gemma4-26b-byte258-v4-a/checkpoint-840"
+    _verify_checkpoint(source)
+    manifest = json.loads((data / "manifest.json").read_text())
+    if (
+        manifest["development_sha256"] != "2acb93f4b4da1d219a295184ff7954d4ebf7b8c7ccaef9ea1d18e16f895f15ec"
+        or manifest["train_rows"] != 14550
+        or manifest["train_sha256"] != "0a783c7c110f3a41d467b8feadd122ff0be8826720431c927dbba88e08fe057c"
+        or manifest["fresh"] != 10000
+        or manifest["replay"] != 1050
+        or len(manifest["fresh_families"]) != 4
+    ):
+        raise ValueError("unexpected transfer data")
+    Path("/scratch").mkdir(exist_ok=True)
+    os.environ["HALO_SCRATCH"] = "/scratch"
+    return _train(
+        source,
+        data / "hf_dataset",
+        CHECKPOINTS / "gemma4-26b-byte258-v5-a",
+        ranks=4,
+        num_train_epochs=1.0,
+        learning_rate=3.0e-6,
+        gradient_accumulation_steps=2,
+        warmup_steps=40,
+        save_strategy="steps",
+        save_steps=0.5,
+        chat_template=TEMPLATE_REMOTE_PATH,
+        force_chat_template=True,
+    )
+
+
 @app.local_entrypoint()
 def main(stage: str) -> None:
-    train = {"bridge": train_bridge, "sft": train_sft, "sft_epoch2": train_sft_epoch2, "v4": train_v4}[stage]
+    train = {"bridge": train_bridge, "sft": train_sft, "sft_epoch2": train_sft_epoch2, "v4": train_v4, "v5": train_v5}[stage]
     print(json.dumps(train.remote(), indent=2))
