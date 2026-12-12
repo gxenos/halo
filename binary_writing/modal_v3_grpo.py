@@ -2,6 +2,7 @@
 
     modal run --detach binary_writing/modal_v3_grpo.py --stage rollout --round 1 --start <checkpoint>
     modal run --detach binary_writing/modal_v3_grpo.py --stage grade --round 1
+    modal run binary_writing/modal_v3_grpo.py --stage regroup --round 1 --groups groups_pass --require-pass
     modal run --detach binary_writing/modal_v3_grpo.py --stage train --round 1 --start <checkpoint>
 """
 
@@ -118,6 +119,21 @@ def _sample_prompt(url: str, model: str, prompt: str, *, samples: int, temperatu
     ]
 
 
+def _write_groups(path: Path, rows: list[dict[str, Any]], round_index: int, *, require_pass: bool) -> dict[str, Any]:
+    """Save a round's offline GRPO groups as a test/train DatasetDict; returns their counts."""
+    built = ((r, build_group(r["prompt"], r["samples"], require_pass=require_pass)) for r in rows)
+    kept = [(r, g) for r, g in built if g is not None]
+    random.Random(round_index).shuffle(kept)
+    groups = [g for _, g in kept]
+    splits = {"test": groups[:TEST_GROUPS], "train": groups[TEST_GROUPS:]}
+    DatasetDict({name: Dataset.from_list(part) for name, part in splits.items()}).save_to_disk(str(path))
+    return {
+        "groups": len(groups),
+        "rl_only_groups": sum(r["ood_family"] for r, _ in kept),
+        "train_rows": sum(len(g["rewards"]) for g in groups[TEST_GROUPS:]),
+    }
+
+
 @app.function(image=vllm_image, gpu="B200", volumes={"/mnt/halo": volume}, timeout=5400)
 def sample_rollouts(
     start: str, round_index: int, *, prompts: int, samples: int, temperature: float, budget_sec: int
@@ -197,26 +213,39 @@ def grade_rollouts(round_index: int) -> dict[str, Any]:
     for chunk, grades in zip(chunks, results, strict=True):
         for (_, sample), grade in zip(chunk, grades, strict=True):
             sample.update(grade)
-    groups = [g for g in (build_group(r["prompt"], r["samples"]) for r in rows) if g is not None]
-    random.Random(round_index).shuffle(groups)
-    summary = {
-        **summarize_rollouts(rows),
-        "groups": len(groups),
-        "train_rows": sum(len(g["rewards"]) for g in groups[TEST_GROUPS:]),
-    }
-    splits = {"test": groups[:TEST_GROUPS], "train": groups[TEST_GROUPS:]}
-    DatasetDict({name: Dataset.from_list(part) for name, part in splits.items()}).save_to_disk(str(out / "groups"))
+    summary = {**summarize_rollouts(rows), **_write_groups(out / "groups", rows, round_index, require_pass=False)}
     (out / "graded.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
     (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     volume.commit()
     return summary
 
 
-@app.function(image=train_image, gpu="B200:4", volumes={"/mnt/halo": volume}, timeout=4800)
-def train_round(start: str, round_index: int, *, attempt: str = "", max_steps: int = -1) -> str:
-    """One epoch of offline GRPO over a round's groups; returns the checkpoint. `attempt` names a retrain."""
+@app.function(image=data_image, cpu=2, memory=16384, volumes={"/mnt/halo": volume}, timeout=1800)
+def regroup(round_index: int, name: str, *, require_pass: bool) -> dict[str, Any]:
+    """Rebuild a graded round's groups into `round<N>/<name>` under another filter, without regrading."""
     volume.reload()
-    groups = ROUNDS_DIR / f"round{round_index}" / "groups"
+    out = ROUNDS_DIR / f"round{round_index}"
+    if name == "groups" or (out / name).exists():
+        raise FileExistsError(f"{out / name} exists or is the round's own groups")
+    summary = _write_groups(out / name, _read_jsonl(out / "graded.jsonl"), round_index, require_pass=require_pass)
+    volume.commit()
+    return summary
+
+
+@app.function(image=train_image, gpu="B200:4", volumes={"/mnt/halo": volume}, timeout=4800)
+def train_round(
+    start: str,
+    round_index: int,
+    *,
+    attempt: str = "",
+    max_steps: int = -1,
+    groups_name: str = "groups",
+    overrides: str = "",
+) -> str:
+    """One epoch of offline GRPO over a round's groups; returns the checkpoint. `attempt` names a retrain, and
+    `overrides` (a JSON object) replaces recipe keys for a probe."""
+    volume.reload()
+    groups = ROUNDS_DIR / f"round{round_index}" / groups_name
     out_dir = CHECKPOINTS / f"gemma4-26b-byte258-v3-grpo-round{round_index}{attempt}"
     if not (Path(start) / "config.json").is_file() or not groups.is_dir():
         raise FileNotFoundError(f"need a checkpoint at {start} and groups at {groups}")
@@ -230,6 +259,12 @@ def train_round(start: str, round_index: int, *, attempt: str = "", max_steps: i
     os.chdir("/workspace")
     settings = yaml.safe_load(Path(CONFIG_PATH).read_text(encoding="utf-8"))
     settings["max_steps"] = max_steps
+    extra = json.loads(overrides) if overrides else {}
+    unknown = set(extra) - set(settings)
+    if unknown:
+        raise KeyError(f"overrides name keys the recipe does not set: {sorted(unknown)}")
+    settings |= extra
+    print(f"[v3] recipe overrides {extra}, groups {groups}", flush=True)
     started = time.monotonic()
     result = wh.grpo(
         wh.InlineConfig(
@@ -262,6 +297,9 @@ def main(
     budget_sec: int = 2700,
     max_steps: int = -1,
     attempt: str = "",
+    groups: str = "groups",
+    require_pass: bool = False,
+    overrides: str = "",
 ) -> None:
     if stage == "rollout":
         result: Any = sample_rollouts.remote(
@@ -269,8 +307,12 @@ def main(
         )
     elif stage == "grade":
         result = grade_rollouts.remote(round)
+    elif stage == "regroup":
+        result = regroup.remote(round, groups, require_pass=require_pass)
     elif stage == "train":
-        result = train_round.remote(start, round, attempt=attempt, max_steps=max_steps)
+        result = train_round.remote(
+            start, round, attempt=attempt, max_steps=max_steps, groups_name=groups, overrides=overrides
+        )
     else:
-        raise SystemExit(f"unknown stage {stage!r}: expected rollout, grade or train")
+        raise SystemExit(f"unknown stage {stage!r}: expected rollout, grade, regroup or train")
     print(json.dumps(result, indent=2))

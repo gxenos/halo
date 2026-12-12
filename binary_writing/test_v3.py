@@ -201,6 +201,16 @@ class GrpoGroupTest(unittest.TestCase):
         self.assertIsNone(build_group("p", self._samples([0.2] * 8)))
         self.assertIsNone(build_group("p", self._samples([1.0, 0.1]) + self._samples([0.0] * 6, finish="length")))
 
+    def test_require_pass_drops_groups_that_only_rank_failures(self) -> None:
+        failures = self._samples([0.1, 0.2, 0.15, 0.0])
+        self.assertIsNotNone(build_group("p", failures))
+        self.assertIsNone(build_group("p", failures, require_pass=True))
+        cut_pass = self._samples([1.0], finish="length")
+        self.assertIsNone(build_group("p", failures + cut_pass, require_pass=True))
+        group = build_group("p", failures + self._samples([1.0]), require_pass=True)
+        assert group is not None
+        self.assertEqual(group["rewards"], [0.1, 0.2, 0.15, 0.0, 1.0])
+
     def test_summary_separates_the_tiers(self) -> None:
         rows = [
             {"ood_family": False, "samples": self._samples([1.0, 1.0])},
