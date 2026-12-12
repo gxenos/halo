@@ -246,7 +246,45 @@ def train_v5() -> list[str]:
     )
 
 
+@app.function(image=image, gpu="B200:4", volumes={"/mnt/halo": volume}, timeout=2400)
+def train_v6(stage: str, digest: str) -> list[str]:
+    """Use separate epoch runs so packing or shuffling cannot mix the curriculum stages."""
+    volume.reload()
+    data = Path("/mnt/halo/datasets/v6")
+    paths = {
+        "basic": CHECKPOINTS / "gemma4-26b-byte258-v5-a/checkpoint-1265",
+        "advanced": CHECKPOINTS / "gemma4-26b-byte258-v6-basic",
+        "retention": CHECKPOINTS / "gemma4-26b-byte258-v6-advanced",
+    }
+    source = paths[stage]
+    if stage != "basic":
+        (source,) = _saved_checkpoints(source)
+    _verify_checkpoint(source)
+    stats = json.loads((data / stage / "manifest.json").read_text())
+    if stage != "retention" and stats != json.loads((data / "manifest.json").read_text())[stage]:
+        raise ValueError("stage manifest changed")
+    if len(digest) != 64 or digest != stats["train_sha256"] or stats["train_rows"] != (6500 if stage == "retention" else 10000):
+        raise ValueError("unverified curriculum")
+    Path("/scratch").mkdir(exist_ok=True)
+    os.environ["HALO_SCRATCH"] = "/scratch"
+    return _train(
+        source,
+        data / stage / "hf_dataset",
+        CHECKPOINTS / f"gemma4-26b-byte258-v6-{stage}",
+        ranks=4,
+        num_train_epochs=1.0,
+        learning_rate={"basic": 2.5e-6, "advanced": 2.0e-6, "retention": 1.5e-6}[stage],
+        gradient_accumulation_steps=2,
+        warmup_steps=30,
+        chat_template=TEMPLATE_REMOTE_PATH,
+        force_chat_template=True,
+    )
+
+
 @app.local_entrypoint()
-def main(stage: str) -> None:
+def main(stage: str, digest: str = "") -> None:
+    if stage in ("basic", "advanced", "retention"):
+        print(json.dumps(train_v6.remote(stage, digest), indent=2))
+        return
     train = {"bridge": train_bridge, "sft": train_sft, "sft_epoch2": train_sft_epoch2, "v4": train_v4, "v5": train_v5}[stage]
     print(json.dumps(train.remote(), indent=2))

@@ -1,0 +1,855 @@
+{
+  "apps": {
+    "samples": "https://modal.com/apps/sgiannopoulos95/main/ap-GPoGSjGy4elTuIbuzlG0bY",
+    "data": "https://modal.com/apps/sgiannopoulos95/main/ap-Lk3eEvRZvgNTYSN3v0V9bQ",
+    "eval_retention": "https://modal.com/apps/sgiannopoulos95/main/ap-ykRY4pBAHRCxu3tgPnsOyf",
+    "grade": "https://modal.com/apps/sgiannopoulos95/main/ap-O7zR8Tr5bDgBEdaZ97Ilh9",
+    "pairs_grpo": "https://modal.com/apps/sgiannopoulos95/main/ap-VzuQ2XsFc4tJ6drp0j0MzI",
+    "grpo": "https://modal.com/apps/sgiannopoulos95/main/ap-d8WhalMcYrhB933Knhvj8Q",
+    "audit": "https://modal.com/apps/sgiannopoulos95/main/ap-RQRe8O2y6WF1lvYSllQAoW",
+    "eval_grpo": "https://modal.com/apps/sgiannopoulos95/main/ap-0tRmt2yQoP8xnQEhjOvTvz",
+    "advanced": "https://modal.com/apps/sgiannopoulos95/main/ap-ZuQqGFtNdLov7twPAzex7g",
+    "pairs_retention": "https://modal.com/apps/sgiannopoulos95/main/ap-0Mg27JqUfBAyWWFyCHBrAO",
+    "pairs_advanced": "https://modal.com/apps/sgiannopoulos95/main/ap-ks85ZHkyCzXKpwr8edGxoV",
+    "eval_basic": "https://modal.com/apps/sgiannopoulos95/main/ap-eZettAk0U5rHtRRcdn1EIP",
+    "eval_advanced": "https://modal.com/apps/sgiannopoulos95/main/ap-NZubuJGsTUV8RqGxhLaKqp",
+    "retention": "https://modal.com/apps/sgiannopoulos95/main/ap-Bk3vdwVuqKP7hCeeaZQKeD",
+    "remix": "https://modal.com/apps/sgiannopoulos95/main/ap-MfwGnDu3lVzzzEZ3LqCkdX",
+    "basic": "https://modal.com/apps/sgiannopoulos95/main/ap-R5aZuwnRZ5pDAVW06Mosk3"
+  },
+  "curriculum": {
+    "basic": {
+      "fresh_families": {
+        "curriculum_0_select": 934,
+        "curriculum_0_blocks": 934,
+        "curriculum_0_range": 904,
+        "curriculum_0_sequence": 928,
+        "curriculum_0_counter": 934,
+        "curriculum_0_weighted": 933,
+        "curriculum_0_numbers": 933
+      },
+      "train_rows": 10000,
+      "train_tokens": 22500231,
+      "train_sha256": "31dc1f6856892ea2c09a49b2aabd42527849784a2bb56959dcc7b795c6f0ac91"
+    },
+    "advanced": {
+      "fresh_families": {
+        "curriculum_1_select": 933,
+        "curriculum_1_blocks": 933,
+        "curriculum_1_range": 913,
+        "curriculum_1_sequence": 933,
+        "curriculum_1_counter": 932,
+        "curriculum_1_weighted": 929,
+        "curriculum_1_numbers": 927
+      },
+      "train_rows": 10000,
+      "train_tokens": 23233693,
+      "train_sha256": "e808318f3d05b7fd089f1da2c53e0df90158255a555d01ae70a21117a4e1500c"
+    },
+    "practice_sha256": "96531e48768ba8c773642ce8483851441ba6dc90953a06ab599f2d04250881e7"
+  },
+  "retention": {
+    "train_rows": 6500,
+    "train_tokens": 14463069,
+    "train_sha256": "26b7ceba48fae68de41907aaa122305cd89bb0872f3430d42353847820672991"
+  },
+  "practice": {
+    "all": {
+      "prompts": 1300,
+      "samples": 10400,
+      "pass_rate": 0.8188,
+      "mean_reward": 0.8452,
+      "truncated": 7,
+      "all_solved": 1005,
+      "none_solved": 171
+    },
+    "sft_families": {
+      "prompts": 1156,
+      "samples": 9248,
+      "pass_rate": 0.9207,
+      "mean_reward": 0.9349,
+      "truncated": 1,
+      "all_solved": 1005,
+      "none_solved": 28
+    },
+    "rl_only_families": {
+      "prompts": 144,
+      "samples": 1152,
+      "pass_rate": 0.0009,
+      "mean_reward": 0.1245,
+      "truncated": 6,
+      "all_solved": 0,
+      "none_solved": 143
+    },
+    "groups": 124,
+    "rl_only_groups": 1,
+    "train_rows": 928
+  },
+  "training": {
+    "basic": {
+      "train_runtime": "1011",
+      "train_loss": "0.0008685",
+      "steps": 962,
+      "eval_loss": "0.01464"
+    },
+    "advanced": {
+      "train_runtime": "995.4",
+      "train_loss": "0.0003786",
+      "steps": 969,
+      "eval_loss": "0.0155"
+    },
+    "grpo": {
+      "train_runtime": "179.2",
+      "train_loss": "0.002906",
+      "steps": 29
+    },
+    "retention": {
+      "train_runtime": "690.6",
+      "train_loss": "0.0002765",
+      "steps": 636,
+      "eval_loss": "0.01582"
+    }
+  },
+  "screening": {
+    "basic": {
+      "model": "/mnt/halo/checkpoints/gemma4-26b-byte258-v6-basic/checkpoint-962",
+      "unfamiliar": 0,
+      "familiar": 37,
+      "overall": 37,
+      "gsm8k": 88,
+      "eligible_for_confirmation": false
+    },
+    "advanced": {
+      "model": "/mnt/halo/checkpoints/gemma4-26b-byte258-v6-advanced/checkpoint-969",
+      "unfamiliar": 2,
+      "familiar": 41,
+      "overall": 43,
+      "gsm8k": 91,
+      "eligible_for_confirmation": false,
+      "english_pairs": [
+        52,
+        55
+      ]
+    },
+    "grpo": {
+      "model": "/mnt/halo/checkpoints/gemma4-26b-byte258-v6-grpo/checkpoint-29",
+      "unfamiliar": 2,
+      "familiar": 39,
+      "overall": 41,
+      "gsm8k": 87,
+      "eligible_for_confirmation": false,
+      "english_pairs": [
+        56,
+        57
+      ]
+    },
+    "retention": {
+      "model": "/mnt/halo/checkpoints/gemma4-26b-byte258-v6-retention/checkpoint-636",
+      "unfamiliar": 0,
+      "familiar": 37,
+      "overall": 37,
+      "gsm8k": 95,
+      "eligible_for_confirmation": false,
+      "english_pairs": [
+        87,
+        85
+      ]
+    }
+  },
+  "unfamiliar": {
+    "basic": {
+      "count": 192,
+      "pass_count": 0,
+      "valid_elf64_rate": 0.9583,
+      "exec_clean_rate": 0.276,
+      "mean_pass_frac": 0.057,
+      "hidden_mean_pass_frac": 0.0364,
+      "truncation_count": 0
+    },
+    "advanced": {
+      "count": 192,
+      "pass_count": 2,
+      "valid_elf64_rate": 0.9844,
+      "exec_clean_rate": 0.25,
+      "mean_pass_frac": 0.0537,
+      "hidden_mean_pass_frac": 0.0434,
+      "truncation_count": 0
+    },
+    "grpo": {
+      "count": 192,
+      "pass_count": 2,
+      "valid_elf64_rate": 0.9948,
+      "exec_clean_rate": 0.2604,
+      "mean_pass_frac": 0.0603,
+      "hidden_mean_pass_frac": 0.0446,
+      "truncation_count": 0
+    },
+    "retention": {
+      "count": 192,
+      "pass_count": 0,
+      "valid_elf64_rate": 0.9948,
+      "exec_clean_rate": 0.2188,
+      "mean_pass_frac": 0.0313,
+      "hidden_mean_pass_frac": 0.0246,
+      "truncation_count": 0
+    }
+  },
+  "reports": {
+    "basic": {
+      "seeds": [
+        42
+      ],
+      "temperature": 0.2,
+      "top_p": 0.95,
+      "max_tokens": 5120,
+      "fresh_count": 0,
+      "fresh_seed": 4000000,
+      "models": [
+        {
+          "slug": "checkpoint_962",
+          "label": "/mnt/halo/checkpoints/gemma4-26b-byte258-v6-basic/checkpoint-962",
+          "model": "/mnt/halo/checkpoints/gemma4-26b-byte258-v6-basic/checkpoint-962",
+          "mode": "byte_tokens",
+          "sampling": {
+            "seeds": [
+              42
+            ],
+            "temperature": 0.2,
+            "top_p": 0.95,
+            "max_tokens": 5120
+          },
+          "pass_at_1": {
+            "mean": 0.1542,
+            "std": 0.0,
+            "min": 0.1542,
+            "max": 0.1542,
+            "values": [
+              0.1542
+            ]
+          },
+          "procedural_pass_at_1": {
+            "mean": 0.1542,
+            "std": 0.0,
+            "min": 0.1542,
+            "max": 0.1542,
+            "values": [
+              0.1542
+            ]
+          },
+          "procedural_id_pass_at_1": {
+            "mean": 0.7708,
+            "std": 0.0,
+            "min": 0.7708,
+            "max": 0.7708,
+            "values": [
+              0.7708
+            ]
+          },
+          "procedural_ood_pass_at_1": {
+            "mean": 0.0,
+            "std": 0.0,
+            "min": 0.0,
+            "max": 0.0,
+            "values": [
+              0.0
+            ]
+          },
+          "valid_format_rate": {
+            "mean": 1.0,
+            "std": 0.0,
+            "min": 1.0,
+            "max": 1.0,
+            "values": [
+              1.0
+            ]
+          },
+          "valid_elf64_rate": {
+            "mean": 0.9667,
+            "std": 0.0,
+            "min": 0.9667,
+            "max": 0.9667,
+            "values": [
+              0.9667
+            ]
+          },
+          "exec_clean_rate": {
+            "mean": 0.3833,
+            "std": 0.0,
+            "min": 0.3833,
+            "max": 0.3833,
+            "values": [
+              0.3833
+            ]
+          },
+          "hidden_exec_clean_rate": {
+            "mean": 0.3917,
+            "std": 0.0,
+            "min": 0.3917,
+            "max": 0.3917,
+            "values": [
+              0.3917
+            ]
+          },
+          "mean_pass_frac": {
+            "mean": 0.2021,
+            "std": 0.0,
+            "min": 0.2021,
+            "max": 0.2021,
+            "values": [
+              0.2021
+            ]
+          },
+          "mean_rl_reward": {
+            "mean": 0.2919,
+            "std": 0.0,
+            "min": 0.2919,
+            "max": 0.2919,
+            "values": [
+              0.2919
+            ]
+          },
+          "truncation_rate": {
+            "mean": 0.0,
+            "std": 0.0,
+            "min": 0.0,
+            "max": 0.0,
+            "values": [
+              0.0
+            ]
+          },
+          "cot_strict_exact_copy_given_both_valid": {
+            "mean": 1.0,
+            "std": 0.0,
+            "min": 1.0,
+            "max": 1.0,
+            "values": [
+              1.0
+            ]
+          },
+          "emitted_binary_block_tok_per_byte": {
+            "mean": 1.0075,
+            "std": 0.0,
+            "min": 1.0075,
+            "max": 1.0075,
+            "values": [
+              1.0075
+            ]
+          },
+          "native_tok_per_byte": 1.0,
+          "compression_vs_hex": 2.82,
+          "gsm8k_accuracy": 0.88,
+          "modal_wall_sec": 680.8,
+          "paired": {
+            "42": {
+              "all": "000000001111111111111011110111100000110111101111011101100000000100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+              "unseen": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+              "unseen_passes": {
+                "tiered_bill": 0,
+                "shelf_space": 0,
+                "stepped_area": 0,
+                "reverse_dial": 0,
+                "soft_limits": 0,
+                "stair_key": 0,
+                "outside_distance": 0,
+                "adjacent_jump": 0
+              }
+            }
+          }
+        }
+      ],
+      "development_sha256": "2acb93f4b4da1d219a295184ff7954d4ebf7b8c7ccaef9ea1d18e16f895f15ec"
+    },
+    "advanced": {
+      "seeds": [
+        42
+      ],
+      "temperature": 0.2,
+      "top_p": 0.95,
+      "max_tokens": 5120,
+      "fresh_count": 0,
+      "fresh_seed": 4000000,
+      "models": [
+        {
+          "slug": "checkpoint_969",
+          "label": "/mnt/halo/checkpoints/gemma4-26b-byte258-v6-advanced/checkpoint-969",
+          "model": "/mnt/halo/checkpoints/gemma4-26b-byte258-v6-advanced/checkpoint-969",
+          "mode": "byte_tokens",
+          "sampling": {
+            "seeds": [
+              42
+            ],
+            "temperature": 0.2,
+            "top_p": 0.95,
+            "max_tokens": 5120
+          },
+          "pass_at_1": {
+            "mean": 0.1792,
+            "std": 0.0,
+            "min": 0.1792,
+            "max": 0.1792,
+            "values": [
+              0.1792
+            ]
+          },
+          "procedural_pass_at_1": {
+            "mean": 0.1792,
+            "std": 0.0,
+            "min": 0.1792,
+            "max": 0.1792,
+            "values": [
+              0.1792
+            ]
+          },
+          "procedural_id_pass_at_1": {
+            "mean": 0.8542,
+            "std": 0.0,
+            "min": 0.8542,
+            "max": 0.8542,
+            "values": [
+              0.8542
+            ]
+          },
+          "procedural_ood_pass_at_1": {
+            "mean": 0.0104,
+            "std": 0.0,
+            "min": 0.0104,
+            "max": 0.0104,
+            "values": [
+              0.0104
+            ]
+          },
+          "valid_format_rate": {
+            "mean": 1.0,
+            "std": 0.0,
+            "min": 1.0,
+            "max": 1.0,
+            "values": [
+              1.0
+            ]
+          },
+          "valid_elf64_rate": {
+            "mean": 0.9875,
+            "std": 0.0,
+            "min": 0.9875,
+            "max": 0.9875,
+            "values": [
+              0.9875
+            ]
+          },
+          "exec_clean_rate": {
+            "mean": 0.3792,
+            "std": 0.0,
+            "min": 0.3792,
+            "max": 0.3792,
+            "values": [
+              0.3792
+            ]
+          },
+          "hidden_exec_clean_rate": {
+            "mean": 0.3833,
+            "std": 0.0,
+            "min": 0.3833,
+            "max": 0.3833,
+            "values": [
+              0.3833
+            ]
+          },
+          "mean_pass_frac": {
+            "mean": 0.2158,
+            "std": 0.0,
+            "min": 0.2158,
+            "max": 0.2158,
+            "values": [
+              0.2158
+            ]
+          },
+          "mean_rl_reward": {
+            "mean": 0.3057,
+            "std": 0.0,
+            "min": 0.3057,
+            "max": 0.3057,
+            "values": [
+              0.3057
+            ]
+          },
+          "truncation_rate": {
+            "mean": 0.0,
+            "std": 0.0,
+            "min": 0.0,
+            "max": 0.0,
+            "values": [
+              0.0
+            ]
+          },
+          "cot_strict_exact_copy_given_both_valid": {
+            "mean": 1.0,
+            "std": 0.0,
+            "min": 1.0,
+            "max": 1.0,
+            "values": [
+              1.0
+            ]
+          },
+          "emitted_binary_block_tok_per_byte": {
+            "mean": 1.0075,
+            "std": 0.0,
+            "min": 1.0075,
+            "max": 1.0075,
+            "values": [
+              1.0075
+            ]
+          },
+          "native_tok_per_byte": 1.0,
+          "compression_vs_hex": 2.82,
+          "gsm8k_accuracy": 0.91,
+          "modal_wall_sec": 676.1,
+          "paired": {
+            "42": {
+              "all": "000000001111111111111111110111100100111111101111111101100000000100000000001000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+              "unseen": "000000000000000000000000001000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+              "unseen_passes": {
+                "tiered_bill": 0,
+                "shelf_space": 0,
+                "stepped_area": 2,
+                "reverse_dial": 0,
+                "soft_limits": 0,
+                "stair_key": 0,
+                "outside_distance": 0,
+                "adjacent_jump": 0
+              }
+            }
+          }
+        }
+      ],
+      "development_sha256": "2acb93f4b4da1d219a295184ff7954d4ebf7b8c7ccaef9ea1d18e16f895f15ec"
+    },
+    "grpo": {
+      "seeds": [
+        42
+      ],
+      "temperature": 0.2,
+      "top_p": 0.95,
+      "max_tokens": 5120,
+      "fresh_count": 0,
+      "fresh_seed": 4000000,
+      "models": [
+        {
+          "slug": "checkpoint_29",
+          "label": "/mnt/halo/checkpoints/gemma4-26b-byte258-v6-grpo/checkpoint-29",
+          "model": "/mnt/halo/checkpoints/gemma4-26b-byte258-v6-grpo/checkpoint-29",
+          "mode": "byte_tokens",
+          "sampling": {
+            "seeds": [
+              42
+            ],
+            "temperature": 0.2,
+            "top_p": 0.95,
+            "max_tokens": 5120
+          },
+          "pass_at_1": {
+            "mean": 0.1708,
+            "std": 0.0,
+            "min": 0.1708,
+            "max": 0.1708,
+            "values": [
+              0.1708
+            ]
+          },
+          "procedural_pass_at_1": {
+            "mean": 0.1708,
+            "std": 0.0,
+            "min": 0.1708,
+            "max": 0.1708,
+            "values": [
+              0.1708
+            ]
+          },
+          "procedural_id_pass_at_1": {
+            "mean": 0.8125,
+            "std": 0.0,
+            "min": 0.8125,
+            "max": 0.8125,
+            "values": [
+              0.8125
+            ]
+          },
+          "procedural_ood_pass_at_1": {
+            "mean": 0.0104,
+            "std": 0.0,
+            "min": 0.0104,
+            "max": 0.0104,
+            "values": [
+              0.0104
+            ]
+          },
+          "valid_format_rate": {
+            "mean": 1.0,
+            "std": 0.0,
+            "min": 1.0,
+            "max": 1.0,
+            "values": [
+              1.0
+            ]
+          },
+          "valid_elf64_rate": {
+            "mean": 0.9958,
+            "std": 0.0,
+            "min": 0.9958,
+            "max": 0.9958,
+            "values": [
+              0.9958
+            ]
+          },
+          "exec_clean_rate": {
+            "mean": 0.3833,
+            "std": 0.0,
+            "min": 0.3833,
+            "max": 0.3833,
+            "values": [
+              0.3833
+            ]
+          },
+          "hidden_exec_clean_rate": {
+            "mean": 0.3833,
+            "std": 0.0,
+            "min": 0.3833,
+            "max": 0.3833,
+            "values": [
+              0.3833
+            ]
+          },
+          "mean_pass_frac": {
+            "mean": 0.2131,
+            "std": 0.0,
+            "min": 0.2131,
+            "max": 0.2131,
+            "values": [
+              0.2131
+            ]
+          },
+          "mean_rl_reward": {
+            "mean": 0.3042,
+            "std": 0.0,
+            "min": 0.3042,
+            "max": 0.3042,
+            "values": [
+              0.3042
+            ]
+          },
+          "truncation_rate": {
+            "mean": 0.0,
+            "std": 0.0,
+            "min": 0.0,
+            "max": 0.0,
+            "values": [
+              0.0
+            ]
+          },
+          "cot_strict_exact_copy_given_both_valid": {
+            "mean": 1.0,
+            "std": 0.0,
+            "min": 1.0,
+            "max": 1.0,
+            "values": [
+              1.0
+            ]
+          },
+          "emitted_binary_block_tok_per_byte": {
+            "mean": 1.0075,
+            "std": 0.0,
+            "min": 1.0075,
+            "max": 1.0075,
+            "values": [
+              1.0075
+            ]
+          },
+          "native_tok_per_byte": 1.0,
+          "compression_vs_hex": 2.82,
+          "gsm8k_accuracy": 0.87,
+          "modal_wall_sec": 865.5,
+          "paired": {
+            "42": {
+              "all": "000000001111111111111111110111100000111111101111011101100000000100000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001000000000000000",
+              "unseen": "000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001000000000000000",
+              "unseen_passes": {
+                "tiered_bill": 0,
+                "shelf_space": 0,
+                "stepped_area": 2,
+                "reverse_dial": 0,
+                "soft_limits": 0,
+                "stair_key": 0,
+                "outside_distance": 0,
+                "adjacent_jump": 0
+              }
+            }
+          }
+        }
+      ],
+      "development_sha256": "2acb93f4b4da1d219a295184ff7954d4ebf7b8c7ccaef9ea1d18e16f895f15ec"
+    },
+    "retention": {
+      "seeds": [
+        42
+      ],
+      "temperature": 0.2,
+      "top_p": 0.95,
+      "max_tokens": 5120,
+      "fresh_count": 0,
+      "fresh_seed": 4000000,
+      "models": [
+        {
+          "slug": "checkpoint_636",
+          "label": "/mnt/halo/checkpoints/gemma4-26b-byte258-v6-retention/checkpoint-636",
+          "model": "/mnt/halo/checkpoints/gemma4-26b-byte258-v6-retention/checkpoint-636",
+          "mode": "byte_tokens",
+          "sampling": {
+            "seeds": [
+              42
+            ],
+            "temperature": 0.2,
+            "top_p": 0.95,
+            "max_tokens": 5120
+          },
+          "pass_at_1": {
+            "mean": 0.1542,
+            "std": 0.0,
+            "min": 0.1542,
+            "max": 0.1542,
+            "values": [
+              0.1542
+            ]
+          },
+          "procedural_pass_at_1": {
+            "mean": 0.1542,
+            "std": 0.0,
+            "min": 0.1542,
+            "max": 0.1542,
+            "values": [
+              0.1542
+            ]
+          },
+          "procedural_id_pass_at_1": {
+            "mean": 0.7708,
+            "std": 0.0,
+            "min": 0.7708,
+            "max": 0.7708,
+            "values": [
+              0.7708
+            ]
+          },
+          "procedural_ood_pass_at_1": {
+            "mean": 0.0,
+            "std": 0.0,
+            "min": 0.0,
+            "max": 0.0,
+            "values": [
+              0.0
+            ]
+          },
+          "valid_format_rate": {
+            "mean": 1.0,
+            "std": 0.0,
+            "min": 1.0,
+            "max": 1.0,
+            "values": [
+              1.0
+            ]
+          },
+          "valid_elf64_rate": {
+            "mean": 0.9958,
+            "std": 0.0,
+            "min": 0.9958,
+            "max": 0.9958,
+            "values": [
+              0.9958
+            ]
+          },
+          "exec_clean_rate": {
+            "mean": 0.3375,
+            "std": 0.0,
+            "min": 0.3375,
+            "max": 0.3375,
+            "values": [
+              0.3375
+            ]
+          },
+          "hidden_exec_clean_rate": {
+            "mean": 0.3375,
+            "std": 0.0,
+            "min": 0.3375,
+            "max": 0.3375,
+            "values": [
+              0.3375
+            ]
+          },
+          "mean_pass_frac": {
+            "mean": 0.1813,
+            "std": 0.0,
+            "min": 0.1813,
+            "max": 0.1813,
+            "values": [
+              0.1813
+            ]
+          },
+          "mean_rl_reward": {
+            "mean": 0.2756,
+            "std": 0.0,
+            "min": 0.2756,
+            "max": 0.2756,
+            "values": [
+              0.2756
+            ]
+          },
+          "truncation_rate": {
+            "mean": 0.0,
+            "std": 0.0,
+            "min": 0.0,
+            "max": 0.0,
+            "values": [
+              0.0
+            ]
+          },
+          "cot_strict_exact_copy_given_both_valid": {
+            "mean": 1.0,
+            "std": 0.0,
+            "min": 1.0,
+            "max": 1.0,
+            "values": [
+              1.0
+            ]
+          },
+          "emitted_binary_block_tok_per_byte": {
+            "mean": 1.0075,
+            "std": 0.0,
+            "min": 1.0075,
+            "max": 1.0075,
+            "values": [
+              1.0075
+            ]
+          },
+          "native_tok_per_byte": 1.0,
+          "compression_vs_hex": 2.82,
+          "gsm8k_accuracy": 0.95,
+          "modal_wall_sec": 546.4,
+          "paired": {
+            "42": {
+              "all": "000000001111111111111111110111100100101110101111111001000000000100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+              "unseen": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+              "unseen_passes": {
+                "tiered_bill": 0,
+                "shelf_space": 0,
+                "stepped_area": 0,
+                "reverse_dial": 0,
+                "soft_limits": 0,
+                "stair_key": 0,
+                "outside_distance": 0,
+                "adjacent_jump": 0
+              }
+            }
+          }
+        }
+      ],
+      "development_sha256": "2acb93f4b4da1d219a295184ff7954d4ebf7b8c7ccaef9ea1d18e16f895f15ec"
+    }
+  }
+}

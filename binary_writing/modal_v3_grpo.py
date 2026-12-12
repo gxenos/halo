@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import random
@@ -92,6 +93,19 @@ with train_image.imports():
     import yaml
 
 
+def _practice(round_index: int):
+    rows = read_jsonl(PROMPTS)
+    if round_index != 6:
+        return rows
+    path = Path("/mnt/halo/datasets/v6/practice.jsonl")
+    if hashlib.sha256(path.read_bytes()).hexdigest() != "96531e48768ba8c773642ce8483851441ba6dc90953a06ab599f2d04250881e7":
+        raise ValueError("practice pool changed")
+    rows = read_jsonl(path) + random.Random(6032).sample(rows, 500)
+    if len({r["id"] for r in rows}) != 1300 or any(r["split"] != "rl_train" for r in rows):
+        raise ValueError("unexpected practice pool")
+    return rows
+
+
 def _sample_prompt(url: str, model: str, prompt: str, *, samples: int, temperature: float) -> list[dict[str, Any]]:
     body = {
         "model": model,
@@ -136,7 +150,9 @@ def sample_rollouts(
 ) -> dict[str, Any]:
     """Sample completions for the RL prompts; once `budget_sec` has passed, keep what is finished."""
     volume.reload()
-    rows = read_jsonl(PROMPTS)
+    rows = _practice(round_index)
+    if round_index == 6 and (ROUNDS_DIR / "round6/rollouts.jsonl").exists():
+        raise FileExistsError("V6 rollouts already saved")
     # RL-only families first in each prefix would skew a partial run, so the order is shuffled once per round.
     random.Random(round_index).shuffle(rows)
     rows = rows[:prompts]
@@ -181,6 +197,8 @@ def sample_rollouts(
     )
     out = ROUNDS_DIR / f"round{round_index}"
     out.mkdir(parents=True, exist_ok=True)
+    if round_index == 6:
+        (out / "parent.json").write_text(json.dumps({"start": start, "temperature": temperature, "samples": samples}))
     (out / "rollouts.jsonl").write_text("".join(json.dumps(r) + "\n" for r in done), encoding="utf-8")
     volume.commit()
     return {"prompts": len(done), "samples": sum(len(r["samples"]) for r in done), "seconds": round(seconds)}
@@ -202,14 +220,20 @@ def grade_rollouts(round_index: int) -> dict[str, Any]:
     volume.reload()
     out = ROUNDS_DIR / f"round{round_index}"
     rows = read_jsonl(out / "rollouts.jsonl")
-    tests = {r["id"]: r["tests"] for r in read_jsonl(PROMPTS)}
+    tests = {r["id"]: r["tests"] for r in _practice(round_index)}
     flat = [(row, sample) for row in rows for sample in row["samples"]]
     chunks = [flat[i : i + 80] for i in range(0, len(flat), 80)]
     results = grade_chunk.map([[(s["content"], s["reasoning"], tests[r["id"]]) for r, s in c] for c in chunks])
     for chunk, grades in zip(chunks, results, strict=True):
         for (_, sample), grade in zip(chunk, grades, strict=True):
             sample.update(grade)
-    summary = {**summarize_rollouts(rows), **_write_groups(out / "groups", rows, round_index, require_pass=False)}
+    selected = rows
+    if round_index == 6:
+        selected = [r for r in rows if any(not s["pass_all"] and s["finish_reason"] == "stop" for s in r["samples"])]
+    summary = {
+        **summarize_rollouts(rows),
+        **_write_groups(out / "groups", selected, round_index, require_pass=round_index == 6),
+    }
     (out / "graded.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
     (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     volume.commit()
@@ -243,6 +267,12 @@ def train_round(
     volume.reload()
     groups = ROUNDS_DIR / f"round{round_index}" / groups_name
     out_dir = CHECKPOINTS / f"gemma4-26b-byte258-v3-grpo-round{round_index}{attempt}"
+    if round_index == 6:
+        out_dir = CHECKPOINTS / f"gemma4-26b-byte258-v6-grpo{attempt}"
+        parent = json.loads((groups.parent / "parent.json").read_text())
+        stats = json.loads((groups.parent / "summary.json").read_text())
+        if start != parent["start"] or groups_name != "groups" or stats["groups"] < 64 + TEST_GROUPS:
+            raise ValueError("parent mismatch or insufficient mixed groups")
     if not (Path(start) / "config.json").is_file() or not groups.is_dir():
         raise FileNotFoundError(f"need a checkpoint at {start} and groups at {groups}")
     if list(out_dir.glob("checkpoint-*")):

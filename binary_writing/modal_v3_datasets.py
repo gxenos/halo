@@ -25,7 +25,7 @@ REPO_ROOT = LOCAL_PKG_DIR.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from binary_writing import training_v5, transfer_pairs  # noqa: E402
+from binary_writing import training_v5, training_v6, transfer_pairs  # noqa: E402
 from binary_writing.development import DEV_ROOT, development_candidates, load_development, select_development  # noqa: E402
 from binary_writing.jsonl_io import read_jsonl  # noqa: E402
 from binary_writing.replay_v3 import (  # noqa: E402
@@ -696,9 +696,125 @@ def freeze_pairs():
     return manifest
 
 
+@app.function(image=image, cpu=4, memory=24576, volumes={"/mnt/halo": volume}, timeout=2400)
+def prepare_v6():
+    """Freeze the two supervised stages and a separate pool of prompts for practice."""
+    volume.reload()
+    root = DATA_ROOT / "v6"
+    if (root / "manifest.json").exists():
+        raise FileExistsError(root)
+    load_development("2acb93f4b4da1d219a295184ff7954d4ebf7b8c7ccaef9ea1d18e16f895f15ec")
+    prior = DEV_ROOT / "reserved.jsonl"
+    if hashlib.sha256(prior.read_bytes()).hexdigest() != "beba68d83d17a11b1c63bf33a5e7b564bf416d57ad4d452a18b6361a6c82c745":
+        raise ValueError("unexpected prior index")
+    reserved = read_jsonl(prior)
+    tokenizer = _load_tokenizer("/mnt/halo/models/v3_sft")
+    val = read_jsonl(DATA_ROOT / "v5_a/validation.jsonl")
+    old = read_jsonl(DATA_ROOT / "v5_a/train.jsonl")
+    previous = [r for r in old if r["category"] == "task_a" and not r["family"].startswith("chain_")]
+    chains = [r for r in old if r["family"].startswith("chain_")]
+    replay = [r for r in old if r["category"] == "general_replay" and r["family"] in {"gsm8k", "oasst2"}]
+    if (len(previous), len(chains), len(replay), len(val)) != (3500, 10000, 1050, 382):
+        raise ValueError("parent mixture changed")
+    prompts = {row_user_prompt_key(r) for r in old + val}
+    excluded = {r["elf_sha256"] for r in old + val}
+    for path in (DATA_ROOT / "v4_a/train.jsonl", transfer_pairs.ROOT / "screen.jsonl",
+                 transfer_pairs.ROOT / "confirm.jsonl", DEV_ROOT / "dev.jsonl",
+                 EVAL_RL_DIR / "eval.jsonl", EVAL_RL_DIR / "rl_train.jsonl"):
+        with path.open() as lines:
+            for line in lines:
+                row = json.loads(line)
+                prompts.add(normalize_prompt_text(row["prompt"]) if "prompt" in row else row_user_prompt_key(row))
+                excluded.add(row["elf_sha256"])
+    raw = training_v6.candidates(False) + training_v6.candidates(True)
+    verified = _verify_batches(raw, set())
+    families = training_v6.families(False) + training_v6.families(True)
+    stages = {"basic": [], "advanced": []}
+    practice = []
+    rng = random.Random(6031)
+    for task in distinct_training_tasks(reserved, verified, families):
+        if task["elf_sha256"] in excluded:
+            continue
+        hard = task["family"].startswith("curriculum_1_")
+        rows = stages["advanced" if hard else "basic"]
+        if len(rows) >= 6500 and (not hard or len(practice) >= 800):
+            continue
+        row = build_task_a_sft_row(task, task["cot_plan"], prompt_idx=len(rows) + len(practice))
+        key = row_user_prompt_key(row)
+        if key in prompts:
+            continue
+        row["token_count"] = len(tokenizer.apply_chat_template(row["messages"], tokenize=True, return_dict=False))
+        if row["token_count"] > V3_MAX_TOKENS:
+            continue
+        if len(rows) < 6500:
+            rows.append(row)
+        else:
+            try:
+                practice.append(build_step1c_row(task, split="rl_train", prompt_idx=len(rows) + len(practice)))
+            except ValueError:
+                continue
+        prompts.add(key)
+        excluded.add(task["elf_sha256"])
+    counts = [len(v) for v in stages.values()] + [len(practice)]
+    if counts != [6500, 6500, 800]:
+        raise ValueError(f"insufficient examples {counts}")
+    manifest = {}
+    for name, rows in stages.items():
+        stats = {"fresh_families": dict(Counter(r["family"] for r in rows))}
+        if len(stats["fresh_families"]) != 7:
+            raise ValueError(stats)
+        rows.extend(rng.sample(previous, 2000) + rng.sample(chains, 900) + rng.sample(replay, 600))
+        rng.shuffle(rows)
+        if len({r["id"] for r in rows + val}) != len(rows) + len(val):
+            raise ValueError("duplicate IDs")
+        stats.update(train_rows=len(rows), train_tokens=sum(r["token_count"] for r in rows),
+                     train_sha256=hashlib.sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest())
+        _save(root / name, {"train": rows, "validation": val}, stats)
+        manifest[name] = stats
+    _write_jsonl(root / "practice.jsonl", practice)
+    manifest["practice_sha256"] = hashlib.sha256((root / "practice.jsonl").read_bytes()).hexdigest()
+    (root / "manifest.json").write_text(json.dumps(manifest, indent=2))
+    volume.commit()
+    return manifest
+
+
+@app.function(image=image, cpu=2, memory=16384, volumes={"/mnt/halo": volume}, timeout=600)
+def prepare_retention():
+    volume.reload()
+    root = DATA_ROOT / "v6"
+    out = root / "retention"
+    if out.exists():
+        raise FileExistsError(out)
+    sources = (
+        (DATA_ROOT / "v5_a", "0a783c7c110f3a41d467b8feadd122ff0be8826720431c927dbba88e08fe057c"),
+        (root / "basic", "31dc1f6856892ea2c09a49b2aabd42527849784a2bb56959dcc7b795c6f0ac91"),
+        (root / "advanced", "e808318f3d05b7fd089f1da2c53e0df90158255a555d01ae70a21117a4e1500c"),
+    )
+    parts = []
+    for path, digest in sources:
+        part = read_jsonl(path / "train.jsonl")
+        if hashlib.sha256(json.dumps(part, sort_keys=True).encode()).hexdigest() != digest:
+            raise ValueError("replay source mismatch")
+        parts.append(part)
+    rows = training_v6.retention_mix(*parts)
+    val = read_jsonl(root / "advanced/validation.jsonl")
+    stats = {
+        "train_rows": len(rows),
+        "train_tokens": sum(r["token_count"] for r in rows),
+        "train_sha256": hashlib.sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest(),
+    }
+    _save(out, {"train": rows, "validation": val}, stats)
+    volume.commit()
+    return stats
+
+
 @app.local_entrypoint()
 def main(stage: str, dry_run: bool = False, dev_sha256: str = "") -> None:
-    if stage == "pairs":
+    if stage == "retention":
+        result = prepare_retention.remote()
+    elif stage == "v6":
+        result = prepare_v6.remote()
+    elif stage == "pairs":
         result = freeze_pairs.remote()
     elif stage in ("v4", "v5"):
         if len(dev_sha256) != 64:
@@ -713,7 +829,7 @@ def main(stage: str, dry_run: bool = False, dev_sha256: str = "") -> None:
     elif stage == "datasets":
         result = build_datasets.remote()
     else:
-        raise SystemExit(f"unknown stage {stage!r}: expected v5, v4, development, tasks, bridge or datasets")
+        raise SystemExit(f"unknown stage {stage!r}: expected retention, v6, pairs, v5, v4, development, tasks, bridge or datasets")
     print(json.dumps(result, indent=2))
 
 
