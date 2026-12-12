@@ -223,6 +223,10 @@ def train_round(start: str, round_index: int, *, attempt: str = "", max_steps: i
     if list(out_dir.glob("checkpoint-*")):
         raise FileExistsError(f"{out_dir} already holds checkpoints")
     out_dir.mkdir(parents=True, exist_ok=True)
+    # Left unset, whitehalo takes the largest mount as scratch; on some Modal hosts that is the read-only debug shell.
+    scratch = Path("/scratch")
+    scratch.mkdir(exist_ok=True)
+    os.environ["HALO_SCRATCH"] = str(scratch)
     os.chdir("/workspace")
     settings = yaml.safe_load(Path(CONFIG_PATH).read_text(encoding="utf-8"))
     settings["max_steps"] = max_steps
