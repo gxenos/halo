@@ -30,6 +30,7 @@ for root in (str(REPO_ROOT), "/workspace"):
 from binary_writing.eval_official import run_with_managed_vllm  # noqa: E402
 from binary_writing.eval_stage2b import extract_byte_token_elf, grade_elf_candidate  # noqa: E402
 from binary_writing.grpo_v3 import build_group, summarize_rollouts  # noqa: E402
+from binary_writing.jsonl_io import read_jsonl  # noqa: E402
 
 CONFIG_PATH = "/workspace/configs/v3_offline_grpo.yaml"
 # The checkpoints' own template may open a turn without thinking; sampling and training both pin the SFT one.
@@ -91,11 +92,6 @@ with train_image.imports():
     import yaml
 
 
-def _read_jsonl(path: Path) -> list[dict[str, Any]]:
-    with path.open(encoding="utf-8") as lines:
-        return [json.loads(line) for line in lines]
-
-
 def _sample_prompt(url: str, model: str, prompt: str, *, samples: int, temperature: float) -> list[dict[str, Any]]:
     body = {
         "model": model,
@@ -140,7 +136,7 @@ def sample_rollouts(
 ) -> dict[str, Any]:
     """Sample completions for the RL prompts; once `budget_sec` has passed, keep what is finished."""
     volume.reload()
-    rows = _read_jsonl(PROMPTS)
+    rows = read_jsonl(PROMPTS)
     # RL-only families first in each prefix would skew a partial run, so the order is shuffled once per round.
     random.Random(round_index).shuffle(rows)
     rows = rows[:prompts]
@@ -205,8 +201,8 @@ def grade_rollouts(round_index: int) -> dict[str, Any]:
     """Grade a round's rollouts and write its offline GRPO dataset."""
     volume.reload()
     out = ROUNDS_DIR / f"round{round_index}"
-    rows = _read_jsonl(out / "rollouts.jsonl")
-    tests = {r["id"]: r["tests"] for r in _read_jsonl(PROMPTS)}
+    rows = read_jsonl(out / "rollouts.jsonl")
+    tests = {r["id"]: r["tests"] for r in read_jsonl(PROMPTS)}
     flat = [(row, sample) for row in rows for sample in row["samples"]]
     chunks = [flat[i : i + 80] for i in range(0, len(flat), 80)]
     results = grade_chunk.map([[(s["content"], s["reasoning"], tests[r["id"]]) for r, s in c] for c in chunks])
@@ -227,7 +223,7 @@ def regroup(round_index: int, name: str, *, require_pass: bool) -> dict[str, Any
     out = ROUNDS_DIR / f"round{round_index}"
     if name == "groups" or (out / name).exists():
         raise FileExistsError(f"{out / name} exists or is the round's own groups")
-    summary = _write_groups(out / name, _read_jsonl(out / "graded.jsonl"), round_index, require_pass=require_pass)
+    summary = _write_groups(out / name, read_jsonl(out / "graded.jsonl"), round_index, require_pass=require_pass)
     volume.commit()
     return summary
 

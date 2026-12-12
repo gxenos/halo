@@ -22,6 +22,12 @@ import modal
 
 LOCAL_PKG_DIR = Path(__file__).resolve().parent
 REPO_ROOT = LOCAL_PKG_DIR.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from binary_writing.development import load_development, outcome_summary  # noqa: E402
+from binary_writing.jsonl_io import read_jsonl  # noqa: E402
+
 TEMPLATE_LOCAL_PATH = REPO_ROOT / "jinja-templates" / "gemma4" / "gemma4-reasoning-effort.jinja"
 TEMPLATE_REMOTE_PATH = "/workspace/jinja-templates/gemma4/gemma4-reasoning-effort.jinja"
 
@@ -35,21 +41,21 @@ DEFAULT_OFFICIAL_MODELS: tuple[dict[str, str], ...] = (
         "slug": "base_hex",
         "label": "Base (google/gemma-4-26B-A4B-it, hex)",
         "model": "google/gemma-4-26B-A4B-it",
-        "revision": "main",
+        "revision": "4d7ae4984b7db7de8f8457170b3f1a419ee76d52",
         "mode": "auto",
     },
     {
         "slug": "v3_sft",
         "label": "V3 SFT (inline-byte CoT)",
         "model": "gxenos/gemma4-26b-byte258-v3-sft",
-        "revision": "main",
+        "revision": "e032557cd233d7dfdf8f7bd5d1282435a1de6bbf",
         "mode": "auto",
     },
     {
         "slug": "v3_rl",
         "label": "V3 offline GRPO",
         "model": "gxenos/gemma4-26b-byte258-v3-rl",
-        "revision": "main",
+        "revision": "383c093f2ef9f772bb533fb1785d9b05366f2247",
         "mode": "auto",
     },
 )
@@ -168,6 +174,7 @@ def eval_single_model_official(
     fresh_seed: int = 4_000_000,
     disasm_turns: int = 1,
     out_subdir: str = OFFICIAL_OUT_DIR,
+    dev_sha256: str = "",
 ) -> dict[str, Any]:
     """Copy a volume checkpoint or a public HF model (zero tokens) to local NVMe and run the multi-seed evaluation."""
     if "/workspace" not in sys.path:
@@ -178,8 +185,8 @@ def eval_single_model_official(
         build_fresh_procedural_rows,
         detect_eval_mode,
         evaluate_model_on_server,
-        load_gsm8k_rows,
         load_eval_rows,
+        load_gsm8k_rows,
         resolve_chat_template,
         run_with_managed_vllm,
     )
@@ -196,9 +203,11 @@ def eval_single_model_official(
     revision = spec.get("revision") or "main"
     req_mode = spec.get("mode") or "auto"
 
-    # Load held-out eval (prefer cached volume copy if present, otherwise public HF Hub).
-    dataset_src = EVAL_JSONL if Path(EVAL_JSONL).is_file() else "gxenos/halo-binary-v3-open-eval-rl"
-    eval_rows = load_eval_rows(dataset_src, split="eval", max_samples=max_samples)
+    if dev_sha256:
+        eval_rows = load_development(dev_sha256)
+    else:
+        dataset_src = EVAL_JSONL if Path(EVAL_JSONL).is_file() else "gxenos/halo-binary-v3-open-eval-rl"
+        eval_rows = load_eval_rows(dataset_src, split="eval", max_samples=max_samples)
     gsm_src = GSM8K_PROBE_JSONL if Path(GSM8K_PROBE_JSONL).is_file() else None
     gsm8k_rows = load_gsm8k_rows(gsm8k_count, gsm8k_jsonl=gsm_src)
     fresh_rows = (
@@ -267,6 +276,11 @@ def eval_single_model_official(
         shutil.rmtree(local_dir, ignore_errors=True)
 
     report["slug"] = slug
+    if dev_sha256:
+        report["development_sha256"] = dev_sha256
+        report["paired"] = {
+            str(seed): outcome_summary(eval_rows, read_jsonl(preds_dir / f"seed_{seed}.jsonl")) for seed in seeds
+        }
     report["label"] = spec.get("label") or model_id
     report["revision"] = revision
     report["modal_wall_sec"] = round(time.time() - t0, 1)
@@ -278,22 +292,55 @@ def eval_single_model_official(
     return report
 
 
+CLI_INPUTS = "public_cli_inputs"
+
+
+@app.function(image=vllm_image, cpu=4, memory=8192, volumes={"/mnt/halo": volume}, timeout=1800)
+def stage_cli_inputs() -> None:
+    """Resolve public inputs separately so the command can execute samples with networking disabled."""
+    from huggingface_hub import snapshot_download
+
+    from binary_writing.eval_official import load_eval_rows, load_gsm8k_rows
+
+    root = Path("/mnt/halo") / CLI_INPUTS
+    root.mkdir(exist_ok=True)
+    for name, rows in (("eval", load_eval_rows()), ("gsm8k", load_gsm8k_rows())):
+        if len(rows) != {"eval": 240, "gsm8k": 100}[name]:
+            raise ValueError(f"incomplete public {name} split")
+        with (root / f"{name}.jsonl").open("w", encoding="utf-8") as handle:
+            for row in rows:
+                handle.write(json.dumps(row) + "\n")
+    for spec in DEFAULT_OFFICIAL_MODELS:
+        if spec["slug"] in ("base_hex", "v3_rl"):
+            snapshot_download(
+                spec["model"], revision=spec["revision"], token=False,
+                local_dir=root / spec["slug"], ignore_patterns=["*.pt", "optimizer*"],
+            )
+    volume.commit()
+
+
 @app.function(
     image=vllm_image,
     gpu="B200",
-    # NO volume mount and NO secrets: simulates a clean-checkout competition judge rerun!
+    volumes={"/inputs": volume.with_mount_options(read_only=True, sub_path=CLI_INPUTS)},
+    block_network=True,
     timeout=1800,
 )
 def verify_clean_cli_rerun(
-    model: str = "gxenos/gemma4-26b-byte258-v3-rl",
+    model: str,
     max_samples: int = 8,
     seeds: str = "42",
     gsm8k_count: int = 4,
 ) -> dict[str, Any]:
-    """Run `python3 binary_writing/eval_official.py` verbatim in a clean token-free container."""
+    """Exercise the CLI in an isolated worker with only the staged public inputs mounted read-only."""
     env = {k: v for k, v in os.environ.items() if k not in ("HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "PYTHONPATH")}
     env["HF_HOME"] = "/tmp/clean_hf_home"
+    env["HF_HUB_OFFLINE"] = "1"
     env["TMPDIR"] = "/tmp"
+    if model not in ("base_hex", "v3_rl"):
+        raise ValueError("unexpected verification model")
+    local = Path("/tmp") / model
+    shutil.copytree(Path("/inputs") / model, local, dirs_exist_ok=True)
     out_json = Path("/tmp/clean_cli_verify.json")
     if out_json.exists():
         out_json.unlink()
@@ -302,7 +349,13 @@ def verify_clean_cli_rerun(
         "python3",
         "binary_writing/eval_official.py",
         "--model",
-        model,
+        str(local),
+        "--dataset",
+        "/inputs/eval.jsonl",
+        "--gsm8k-jsonl",
+        "/inputs/gsm8k.jsonl",
+        "--fresh-count",
+        "2",
         "--seeds",
         seeds,
         "--max-samples",
@@ -326,6 +379,9 @@ def verify_clean_cli_rerun(
         print(proc.stderr[-4000:], flush=True)
         raise RuntimeError(f"Clean CLI verification failed (rc={proc.returncode})")
     data = json.loads(out_json.read_text(encoding="utf-8"))
+    expected_mode = "hex" if model == "base_hex" else "byte_tokens"
+    if data["mode"] != expected_mode or data["eval_count"] != max_samples or data["fresh_unseen"]["count"] != 2:
+        raise ValueError("CLI verification used unexpected mode or task count")
     return {
         "ok": True,
         "elapsed_sec": round(time.time() - t0, 1),
@@ -349,7 +405,7 @@ def _compact_row(rep: dict[str, Any]) -> dict[str, Any]:
         "mode": rep["mode"],
         "sampling": rep["sampling"],
         "pass_at_1": s["pass_at_1"],
-        f"pass_at_{k}": s["pass_at_k"]["overall"][f"pass_at_{k}"],
+        **({f"pass_at_{k}": s["pass_at_k"]["overall"][f"pass_at_{k}"]} if k > 1 else {}),
         "procedural_pass_at_1": s["procedural_pass_at_1"],
         "procedural_id_pass_at_1": s["procedural_id_pass_at_1"],
         "procedural_ood_pass_at_1": s["procedural_ood_pass_at_1"],
@@ -367,12 +423,14 @@ def _compact_row(rep: dict[str, Any]) -> dict[str, Any]:
         "gsm8k_accuracy": rep["gsm8k"].get("accuracy"),
         "modal_wall_sec": rep.get("modal_wall_sec"),
     }
+    if "paired" in rep:
+        row["paired"] = rep["paired"]
     if rep.get("fresh_unseen"):
         fs = rep["fresh_unseen"]["summary"]
         row["fresh_unseen"] = {
             "count": rep["fresh_unseen"]["count"],
             "pass_at_1": fs["pass_at_1"],
-            f"pass_at_{k}": fs[f"pass_at_{k}"]["overall"][f"pass_at_{k}"],
+            **({f"pass_at_{k}": fs["pass_at_k"]["overall"][f"pass_at_{k}"]} if k > 1 else {}),
             "valid_elf64_rate": fs["valid_elf64_rate"],
             "exec_clean_rate": fs["exec_clean_rate"],
             "mean_rl_reward": fs["mean_rl_reward"],
@@ -408,17 +466,31 @@ def main(
     fresh_seed: int = 4_000_000,
     disasm_slug: str = "v3_rl",
     out_subdir: str = OFFICIAL_OUT_DIR,
+    dev_sha256: str = "",
     verify_cli: bool = False,
     local_out: str = "",
 ) -> None:
     """Run official 3-seed Modal evaluation across selected models (or clean-CLI verification)."""
+    if dev_sha256:
+        if not seeds or any(not token.isdigit() for token in seeds.split(",")):
+            raise ValueError("invalid development seeds")
+        if verify_cli or max_samples or fresh_count or disasm_slug != "none" or local_out:
+            raise ValueError("development requires --fresh-count 0 --disasm-slug none, all rows, and remote output only")
+        if len(dev_sha256) != 64 or any(c not in "0123456789abcdef" for c in dev_sha256):
+            raise ValueError("expected lowercase SHA-256 of dev.jsonl")
+        if out_subdir == OFFICIAL_OUT_DIR:
+            out_subdir = f"/mnt/halo/evals/v4_dev/{dev_sha256}/{seeds.replace(',', '_')}"
+        elif not Path(out_subdir).resolve().is_relative_to("/mnt/halo/evals/v4_dev"):
+            raise ValueError("use a dedicated development output directory")
     if verify_cli:
-        res = verify_clean_cli_rerun.remote(
-            model="gxenos/gemma4-26b-byte258-v3-rl",
-            max_samples=max_samples or 8,
-            seeds=seeds.split(",")[0].strip(),
-            gsm8k_count=min(gsm8k_count, 4),
-        )
+        stage_cli_inputs.remote()
+        checks = [
+            verify_clean_cli_rerun.spawn(
+                model=slug, max_samples=max_samples or 8, seeds=seeds.split(",")[0].strip(), gsm8k_count=min(gsm8k_count, 4)
+            )
+            for slug in ("base_hex", "v3_rl")
+        ]
+        res = [check.get() for check in checks]
         print("Clean CLI Verification:\n" + json.dumps(res, indent=2))
         return
 
@@ -459,6 +531,7 @@ def main(
             fresh_seed=fresh_seed,
             disasm_turns=turns,
             out_subdir=out_subdir,
+            dev_sha256=dev_sha256,
         )
         handles.append((spec["slug"], h))
 
@@ -473,7 +546,9 @@ def main(
         "fresh_seed": fresh_seed,
         "models": compact,
     }
-    print("\n=== OFFICIAL 3-SEED COMPARISON SUMMARY ===")
+    print("Development comparison" if dev_sha256 else "Official evaluation comparison")
+    if dev_sha256:
+        combined["development_sha256"] = dev_sha256
     print(json.dumps(combined, indent=2))
 
     if local_out:

@@ -1,0 +1,25 @@
+v3_grpo_round1b_train
+https://modal.com/apps/gxenos/main/ap-uc04OLSkH02e8Tlr9wm57Z
+{'train_runtime': '705.5', 'train_samples_per_second': '9.074', 'train_steps_per_second': '0.284', 'train_loss': '0.005111', 'min_log_prob_restriction': '-1', 'parallelism/dp_size': 4, 'parallelism/ep_size': 4, 'parallelism/num_ep_groups': 1, 'num_unmasked_output_tokens_seen': 14549500, 'epoch': '1'}
+[v3] round 1: /mnt/halo/checkpoints/gemma4-26b-byte258-v3-grpo-round1b/checkpoint-200 in 1121s
+https://modal.com/apps/gxenos/main/ap-uc04OLSkH02e8Tlr9wm57Z
+v3_grpo_round1b_gate
+https://modal.com/apps/gxenos/main/ap-nGddQwBgXVTU7do7hDKD80
+[eval_official] /mnt/halo/checkpoints/gemma4-26b-byte258-v3-grpo-round1b/checkpoint-200 seed=42: Pass@1=0.1500 (36/240) | proc_id=0.75 proc_ood=0.0 | elf64=0.9375 exec=0.2542 pf=0.1703 obj=0.2534 blk_tok/B=1.0077 copy=0.9862 (397.8s)
+[eval_official] /mnt/halo/checkpoints/gemma4-26b-byte258-v3-grpo-round1b/checkpoint-200 GSM8K (100 items): accuracy=0.9200 (92/100)
+https://modal.com/apps/gxenos/main/ap-nGddQwBgXVTU7do7hDKD80
+v4_a_train
+https://modal.com/apps/sgiannopoulos95/main/ap-AKWLEbH6yukOHEHDDTa6QI
+{'eval_loss': '0.01176', 'eval_model_preparation_time': '0.0305', 'eval_runtime': '9.393', 'eval_samples_per_second': '27.68', 'eval_steps_per_second': '6.92', 'parallelism/dp_size': 4, 'parallelism/ep_size': 4, 'parallelism/num_ep_groups': 1, 'num_unmasked_output_tokens_seen': 19440730, 'eval_num_attended_tokens_seen': '2.092e+07', 'eval_entropy': '0.005842', 'eval_mean_token_accuracy': '0.9967', 'epoch': '1'}
+{'train_runtime': '956.8', 'train_samples_per_second': '7.024', 'train_steps_per_second': '0.878', 'train_loss': '0.002728', 'parallelism/dp_size': 4, 'parallelism/ep_size': 4, 'parallelism/num_ep_groups': 1, 'num_unmasked_output_tokens_seen': 19440730, 'epoch': '1'}
+[v3] gemma4-26b-byte258-v4-a: ['checkpoint-420', 'checkpoint-840'] in 1093s
+https://modal.com/apps/sgiannopoulos95/main/ap-AKWLEbH6yukOHEHDDTa6QI
+v3_cli_check
+https://modal.com/apps/sgiannopoulos95/main/ap-0G8cxSDZ4gbNYACtpeMXh5
+[eval_official] /tmp/base_hex seed=42: Pass@1=0.0000 (0/8) | proc_id=None proc_ood=0.0 | elf64=0.0000 exec=0.0000 pf=0.0000 obj=0.0000 blk_tok/B=None copy=None (35.5s)
+[eval_official] /tmp/base_hex fresh unseen OOD (2 tasks, 1 seeds): Pass@1=0.0±0.0 elf64=0.0 exec=0.0 obj=0.0
+[eval_official] /tmp/base_hex GSM8K (4 items): accuracy=0.7500 (3/4)
+[eval_official] /tmp/v3_rl seed=42: Pass@1=0.0000 (0/8) | proc_id=None proc_ood=0.0 | elf64=1.0000 exec=0.2500 pf=0.1458 obj=0.2271 blk_tok/B=1.0084 copy=1.0 (56.9s)
+[eval_official] /tmp/v3_rl fresh unseen OOD (2 tasks, 1 seeds): Pass@1=0.0±0.0 elf64=1.0 exec=0.0 obj=0.1
+[eval_official] /tmp/v3_rl GSM8K (4 items): accuracy=0.5000 (2/4)
+https://modal.com/apps/sgiannopoulos95/main/ap-0G8cxSDZ4gbNYACtpeMXh5

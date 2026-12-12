@@ -1,0 +1,820 @@
+{
+  "build": {
+    "app": "https://modal.com/apps/sgiannopoulos95/main/ap-GzMensa0SIeQlv4uljTKkD",
+    "result": {
+      "revisions": {
+        "gxenos/halo-binary-v3-open-sft": "de54f6bf048610e7cb8bb29b72e243778fcf038b",
+        "gxenos/halo-binary-v3-open-eval-rl": "ddd8f1671c26689ad6faf53b3cfb411e998c2ea3"
+      },
+      "sha256": "2acb93f4b4da1d219a295184ff7954d4ebf7b8c7ccaef9ea1d18e16f895f15ec",
+      "reserved_sha256": "beba68d83d17a11b1c63bf33a5e7b564bf416d57ad4d452a18b6361a6c82c745",
+      "verified_prior": 10680,
+      "verified_candidates": 1412,
+      "families": {
+        "tiered_bill": 24,
+        "shelf_space": 24,
+        "stepped_area": 24,
+        "reverse_dial": 24,
+        "soft_limits": 24,
+        "stair_key": 24,
+        "outside_distance": 24,
+        "adjacent_jump": 24,
+        "xor_stream": 2,
+        "add_sub_mod_stream": 1,
+        "byte_filter": 1,
+        "byte_replace": 1,
+        "parse_uint_linear_mod": 1,
+        "compose_byte_pipeline": 1,
+        "cond_byte_transform": 1,
+        "filter_then_transform": 1,
+        "byte_escape_stuffing": 1,
+        "delim_title_or_toggle": 1,
+        "rodata_frame_stream": 1,
+        "exit_code_digest": 1,
+        "delta_diff_stream": 1,
+        "weighted_checksum_u64": 1,
+        "parse_uint_quad_or_digits": 1,
+        "base_convert_uint": 1,
+        "small_recurrence_uint": 1,
+        "two_uint_math_ops": 1,
+        "tiny_accum_vm": 1,
+        "rodata_lut_transform": 1,
+        "gray_and_bit_ops_uint": 1,
+        "crc8_tableless_stream": 1,
+        "weighted_digit_check": 1,
+        "map_chain": 1,
+        "three_way_map": 1,
+        "filter_pair": 1,
+        "conditional_reduce": 1,
+        "mix_fold32": 1,
+        "exit_code_fold": 1,
+        "dual_counter": 1,
+        "expand_pair": 1,
+        "decimal_list": 1,
+        "bit_string": 1,
+        "neighbor_combine": 1,
+        "repeating_key": 1,
+        "mode_switch": 1,
+        "line_fold": 1,
+        "uint_map_lines": 1,
+        "uint_filter_reduce": 1,
+        "digit_algorithm": 1,
+        "recurrence_print": 1,
+        "shape_print": 1,
+        "walk_machine": 1,
+        "run_tokens": 1,
+        "checksum_trailer": 1,
+        "first_byte_message": 1,
+        "index_of": 1
+      },
+      "unseen": 192,
+      "total": 240
+    }
+  },
+  "preparation": {
+    "app": "https://modal.com/apps/sgiannopoulos95/main/ap-QDehS6HdJlhbWBOQY5gH8j",
+    "result": {
+      "development_sha256": "2acb93f4b4da1d219a295184ff7954d4ebf7b8c7ccaef9ea1d18e16f895f15ec",
+      "v3_sft_revision": "de54f6bf048610e7cb8bb29b72e243778fcf038b",
+      "train_rows": 9550,
+      "val_rows": 382,
+      "train_tokens": 20919552,
+      "fresh": 5000,
+      "previous": 3500,
+      "replay": 1050,
+      "fresh_families": {
+        "branch_transform": 873,
+        "xor_stream": 43,
+        "predicate_fold": 886,
+        "add_sub_mod_stream": 49,
+        "quotient_affine": 885,
+        "byte_filter": 50,
+        "byte_replace": 50,
+        "parse_uint_linear_mod": 45,
+        "compose_byte_pipeline": 42,
+        "cond_byte_transform": 50,
+        "filter_then_transform": 49,
+        "byte_escape_stuffing": 49,
+        "rodata_frame_stream": 49,
+        "exit_code_digest": 49,
+        "delta_diff_stream": 49,
+        "weighted_checksum_u64": 49,
+        "nibble_extract_stream": 1,
+        "parse_uint_quad_or_digits": 49,
+        "base_convert_uint": 49,
+        "small_recurrence_uint": 48,
+        "two_uint_math_ops": 49,
+        "tiny_accum_vm": 49,
+        "rodata_lut_transform": 49,
+        "gray_and_bit_ops_uint": 44,
+        "crc8_tableless_stream": 49,
+        "weighted_digit_check": 48,
+        "map_chain": 49,
+        "three_way_map": 49,
+        "filter_pair": 49,
+        "conditional_reduce": 48,
+        "mix_fold32": 49,
+        "exit_code_fold": 44,
+        "dual_counter": 49,
+        "expand_pair": 49,
+        "repeat_if": 49,
+        "decimal_list": 49,
+        "bit_string": 49,
+        "neighbor_combine": 49,
+        "repeating_key": 49,
+        "mode_switch": 47,
+        "line_fold": 49,
+        "uint_map_lines": 49,
+        "digit_algorithm": 47,
+        "recurrence_print": 49,
+        "shape_print": 49,
+        "walk_machine": 45,
+        "run_tokens": 41,
+        "checksum_trailer": 49,
+        "first_byte_message": 49,
+        "index_of": 49,
+        "delim_title_or_toggle": 46,
+        "stack_buf_reverse_rot": 2,
+        "uint_filter_reduce": 38,
+        "multi_uint_stream_reduce": 10,
+        "histogram_query": 29,
+        "stream_predicate_yesno": 9,
+        "line_select": 10
+      },
+      "train_sha256": "95989d59aebfc452af560cc01038ebcd75bd78d58728504b1fe7330c4d123b76"
+    }
+  },
+  "training_app": "https://modal.com/apps/sgiannopoulos95/main/ap-AKWLEbH6yukOHEHDDTa6QI",
+  "screening": [
+    {
+      "app": "https://modal.com/apps/sgiannopoulos95/main/ap-dV6Myf7P52SixanBVK7czB",
+      "result": {
+        "seeds": [
+          42
+        ],
+        "temperature": 0.2,
+        "top_p": 0.95,
+        "max_tokens": 5120,
+        "fresh_count": 0,
+        "fresh_seed": 4000000,
+        "models": [
+          {
+            "slug": "v3_rl",
+            "label": "V3 offline GRPO",
+            "model": "gxenos/gemma4-26b-byte258-v3-rl",
+            "mode": "byte_tokens",
+            "sampling": {
+              "seeds": [
+                42
+              ],
+              "temperature": 0.2,
+              "top_p": 0.95,
+              "max_tokens": 5120
+            },
+            "pass_at_1": {
+              "mean": 0.1667,
+              "std": 0.0,
+              "min": 0.1667,
+              "max": 0.1667,
+              "values": [
+                0.1667
+              ]
+            },
+            "procedural_pass_at_1": {
+              "mean": 0.1667,
+              "std": 0.0,
+              "min": 0.1667,
+              "max": 0.1667,
+              "values": [
+                0.1667
+              ]
+            },
+            "procedural_id_pass_at_1": {
+              "mean": 0.8333,
+              "std": 0.0,
+              "min": 0.8333,
+              "max": 0.8333,
+              "values": [
+                0.8333
+              ]
+            },
+            "procedural_ood_pass_at_1": {
+              "mean": 0.0,
+              "std": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "values": [
+                0.0
+              ]
+            },
+            "valid_format_rate": {
+              "mean": 0.9875,
+              "std": 0.0,
+              "min": 0.9875,
+              "max": 0.9875,
+              "values": [
+                0.9875
+              ]
+            },
+            "valid_elf64_rate": {
+              "mean": 0.9708,
+              "std": 0.0,
+              "min": 0.9708,
+              "max": 0.9708,
+              "values": [
+                0.9708
+              ]
+            },
+            "exec_clean_rate": {
+              "mean": 0.2417,
+              "std": 0.0,
+              "min": 0.2417,
+              "max": 0.2417,
+              "values": [
+                0.2417
+              ]
+            },
+            "hidden_exec_clean_rate": {
+              "mean": 0.2417,
+              "std": 0.0,
+              "min": 0.2417,
+              "max": 0.2417,
+              "values": [
+                0.2417
+              ]
+            },
+            "mean_pass_frac": {
+              "mean": 0.1879,
+              "std": 0.0,
+              "min": 0.1879,
+              "max": 0.1879,
+              "values": [
+                0.1879
+              ]
+            },
+            "mean_rl_reward": {
+              "mean": 0.2695,
+              "std": 0.0,
+              "min": 0.2695,
+              "max": 0.2695,
+              "values": [
+                0.2695
+              ]
+            },
+            "truncation_rate": {
+              "mean": 0.0125,
+              "std": 0.0,
+              "min": 0.0125,
+              "max": 0.0125,
+              "values": [
+                0.0125
+              ]
+            },
+            "cot_strict_exact_copy_given_both_valid": {
+              "mean": 0.986,
+              "std": 0.0,
+              "min": 0.986,
+              "max": 0.986,
+              "values": [
+                0.986
+              ]
+            },
+            "emitted_binary_block_tok_per_byte": {
+              "mean": 1.0072,
+              "std": 0.0,
+              "min": 1.0072,
+              "max": 1.0072,
+              "values": [
+                1.0072
+              ]
+            },
+            "native_tok_per_byte": 1.0,
+            "compression_vs_hex": 2.82,
+            "gsm8k_accuracy": 0.9,
+            "modal_wall_sec": 585.3,
+            "paired": {
+              "42": {
+                "all": "000000001111111111111111110111110000111111101111111100100000000100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+                "unseen": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+                "unseen_passes": {
+                  "tiered_bill": 0,
+                  "shelf_space": 0,
+                  "stepped_area": 0,
+                  "reverse_dial": 0,
+                  "soft_limits": 0,
+                  "stair_key": 0,
+                  "outside_distance": 0,
+                  "adjacent_jump": 0
+                }
+              }
+            }
+          },
+          {
+            "slug": "v3_sft",
+            "label": "V3 SFT (inline-byte CoT)",
+            "model": "gxenos/gemma4-26b-byte258-v3-sft",
+            "mode": "byte_tokens",
+            "sampling": {
+              "seeds": [
+                42
+              ],
+              "temperature": 0.2,
+              "top_p": 0.95,
+              "max_tokens": 5120
+            },
+            "pass_at_1": {
+              "mean": 0.1667,
+              "std": 0.0,
+              "min": 0.1667,
+              "max": 0.1667,
+              "values": [
+                0.1667
+              ]
+            },
+            "procedural_pass_at_1": {
+              "mean": 0.1667,
+              "std": 0.0,
+              "min": 0.1667,
+              "max": 0.1667,
+              "values": [
+                0.1667
+              ]
+            },
+            "procedural_id_pass_at_1": {
+              "mean": 0.8333,
+              "std": 0.0,
+              "min": 0.8333,
+              "max": 0.8333,
+              "values": [
+                0.8333
+              ]
+            },
+            "procedural_ood_pass_at_1": {
+              "mean": 0.0,
+              "std": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "values": [
+                0.0
+              ]
+            },
+            "valid_format_rate": {
+              "mean": 0.9958,
+              "std": 0.0,
+              "min": 0.9958,
+              "max": 0.9958,
+              "values": [
+                0.9958
+              ]
+            },
+            "valid_elf64_rate": {
+              "mean": 0.975,
+              "std": 0.0,
+              "min": 0.975,
+              "max": 0.975,
+              "values": [
+                0.975
+              ]
+            },
+            "exec_clean_rate": {
+              "mean": 0.2167,
+              "std": 0.0,
+              "min": 0.2167,
+              "max": 0.2167,
+              "values": [
+                0.2167
+              ]
+            },
+            "hidden_exec_clean_rate": {
+              "mean": 0.2208,
+              "std": 0.0,
+              "min": 0.2208,
+              "max": 0.2208,
+              "values": [
+                0.2208
+              ]
+            },
+            "mean_pass_frac": {
+              "mean": 0.1801,
+              "std": 0.0,
+              "min": 0.1801,
+              "max": 0.1801,
+              "values": [
+                0.1801
+              ]
+            },
+            "mean_rl_reward": {
+              "mean": 0.2619,
+              "std": 0.0,
+              "min": 0.2619,
+              "max": 0.2619,
+              "values": [
+                0.2619
+              ]
+            },
+            "truncation_rate": {
+              "mean": 0.0,
+              "std": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "values": [
+                0.0
+              ]
+            },
+            "cot_strict_exact_copy_given_both_valid": {
+              "mean": 1.0,
+              "std": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "values": [
+                1.0
+              ]
+            },
+            "emitted_binary_block_tok_per_byte": {
+              "mean": 1.0072,
+              "std": 0.0,
+              "min": 1.0072,
+              "max": 1.0072,
+              "values": [
+                1.0072
+              ]
+            },
+            "native_tok_per_byte": 1.0,
+            "compression_vs_hex": 2.82,
+            "gsm8k_accuracy": 0.93,
+            "modal_wall_sec": 766.6,
+            "paired": {
+              "42": {
+                "all": "000000001111111111011111110111110000111111101111111101100000000100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+                "unseen": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+                "unseen_passes": {
+                  "tiered_bill": 0,
+                  "shelf_space": 0,
+                  "stepped_area": 0,
+                  "reverse_dial": 0,
+                  "soft_limits": 0,
+                  "stair_key": 0,
+                  "outside_distance": 0,
+                  "adjacent_jump": 0
+                }
+              }
+            }
+          }
+        ],
+        "development_sha256": "2acb93f4b4da1d219a295184ff7954d4ebf7b8c7ccaef9ea1d18e16f895f15ec"
+      }
+    },
+    {
+      "app": "https://modal.com/apps/sgiannopoulos95/main/ap-1TdZUgBDyq0en2dSDdSdCC",
+      "result": {
+        "seeds": [
+          42
+        ],
+        "temperature": 0.2,
+        "top_p": 0.95,
+        "max_tokens": 5120,
+        "fresh_count": 0,
+        "fresh_seed": 4000000,
+        "models": [
+          {
+            "slug": "checkpoint_420",
+            "label": "/mnt/halo/checkpoints/gemma4-26b-byte258-v4-a/checkpoint-420",
+            "model": "/mnt/halo/checkpoints/gemma4-26b-byte258-v4-a/checkpoint-420",
+            "mode": "byte_tokens",
+            "sampling": {
+              "seeds": [
+                42
+              ],
+              "temperature": 0.2,
+              "top_p": 0.95,
+              "max_tokens": 5120
+            },
+            "pass_at_1": {
+              "mean": 0.1583,
+              "std": 0.0,
+              "min": 0.1583,
+              "max": 0.1583,
+              "values": [
+                0.1583
+              ]
+            },
+            "procedural_pass_at_1": {
+              "mean": 0.1583,
+              "std": 0.0,
+              "min": 0.1583,
+              "max": 0.1583,
+              "values": [
+                0.1583
+              ]
+            },
+            "procedural_id_pass_at_1": {
+              "mean": 0.7917,
+              "std": 0.0,
+              "min": 0.7917,
+              "max": 0.7917,
+              "values": [
+                0.7917
+              ]
+            },
+            "procedural_ood_pass_at_1": {
+              "mean": 0.0,
+              "std": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "values": [
+                0.0
+              ]
+            },
+            "valid_format_rate": {
+              "mean": 0.9958,
+              "std": 0.0,
+              "min": 0.9958,
+              "max": 0.9958,
+              "values": [
+                0.9958
+              ]
+            },
+            "valid_elf64_rate": {
+              "mean": 0.9375,
+              "std": 0.0,
+              "min": 0.9375,
+              "max": 0.9375,
+              "values": [
+                0.9375
+              ]
+            },
+            "exec_clean_rate": {
+              "mean": 0.2792,
+              "std": 0.0,
+              "min": 0.2792,
+              "max": 0.2792,
+              "values": [
+                0.2792
+              ]
+            },
+            "hidden_exec_clean_rate": {
+              "mean": 0.2792,
+              "std": 0.0,
+              "min": 0.2792,
+              "max": 0.2792,
+              "values": [
+                0.2792
+              ]
+            },
+            "mean_pass_frac": {
+              "mean": 0.181,
+              "std": 0.0,
+              "min": 0.181,
+              "max": 0.181,
+              "values": [
+                0.181
+              ]
+            },
+            "mean_rl_reward": {
+              "mean": 0.2642,
+              "std": 0.0,
+              "min": 0.2642,
+              "max": 0.2642,
+              "values": [
+                0.2642
+              ]
+            },
+            "truncation_rate": {
+              "mean": 0.0042,
+              "std": 0.0,
+              "min": 0.0042,
+              "max": 0.0042,
+              "values": [
+                0.0042
+              ]
+            },
+            "cot_strict_exact_copy_given_both_valid": {
+              "mean": 0.9953,
+              "std": 0.0,
+              "min": 0.9953,
+              "max": 0.9953,
+              "values": [
+                0.9953
+              ]
+            },
+            "emitted_binary_block_tok_per_byte": {
+              "mean": 1.0074,
+              "std": 0.0,
+              "min": 1.0074,
+              "max": 1.0074,
+              "values": [
+                1.0074
+              ]
+            },
+            "native_tok_per_byte": 1.0,
+            "compression_vs_hex": 2.82,
+            "gsm8k_accuracy": 0.9,
+            "modal_wall_sec": 895.0,
+            "paired": {
+              "42": {
+                "all": "000000001111111111111011110111100001100111101111111101100000000100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+                "unseen": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+                "unseen_passes": {
+                  "tiered_bill": 0,
+                  "shelf_space": 0,
+                  "stepped_area": 0,
+                  "reverse_dial": 0,
+                  "soft_limits": 0,
+                  "stair_key": 0,
+                  "outside_distance": 0,
+                  "adjacent_jump": 0
+                }
+              }
+            }
+          }
+        ],
+        "development_sha256": "2acb93f4b4da1d219a295184ff7954d4ebf7b8c7ccaef9ea1d18e16f895f15ec"
+      }
+    },
+    {
+      "app": "https://modal.com/apps/sgiannopoulos95/main/ap-4H7QKKCUGRVTWYWyMM2jW1",
+      "result": {
+        "seeds": [
+          42
+        ],
+        "temperature": 0.2,
+        "top_p": 0.95,
+        "max_tokens": 5120,
+        "fresh_count": 0,
+        "fresh_seed": 4000000,
+        "models": [
+          {
+            "slug": "checkpoint_840",
+            "label": "/mnt/halo/checkpoints/gemma4-26b-byte258-v4-a/checkpoint-840",
+            "model": "/mnt/halo/checkpoints/gemma4-26b-byte258-v4-a/checkpoint-840",
+            "mode": "byte_tokens",
+            "sampling": {
+              "seeds": [
+                42
+              ],
+              "temperature": 0.2,
+              "top_p": 0.95,
+              "max_tokens": 5120
+            },
+            "pass_at_1": {
+              "mean": 0.1708,
+              "std": 0.0,
+              "min": 0.1708,
+              "max": 0.1708,
+              "values": [
+                0.1708
+              ]
+            },
+            "procedural_pass_at_1": {
+              "mean": 0.1708,
+              "std": 0.0,
+              "min": 0.1708,
+              "max": 0.1708,
+              "values": [
+                0.1708
+              ]
+            },
+            "procedural_id_pass_at_1": {
+              "mean": 0.8542,
+              "std": 0.0,
+              "min": 0.8542,
+              "max": 0.8542,
+              "values": [
+                0.8542
+              ]
+            },
+            "procedural_ood_pass_at_1": {
+              "mean": 0.0,
+              "std": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "values": [
+                0.0
+              ]
+            },
+            "valid_format_rate": {
+              "mean": 1.0,
+              "std": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "values": [
+                1.0
+              ]
+            },
+            "valid_elf64_rate": {
+              "mean": 0.975,
+              "std": 0.0,
+              "min": 0.975,
+              "max": 0.975,
+              "values": [
+                0.975
+              ]
+            },
+            "exec_clean_rate": {
+              "mean": 0.3292,
+              "std": 0.0,
+              "min": 0.3292,
+              "max": 0.3292,
+              "values": [
+                0.3292
+              ]
+            },
+            "hidden_exec_clean_rate": {
+              "mean": 0.3292,
+              "std": 0.0,
+              "min": 0.3292,
+              "max": 0.3292,
+              "values": [
+                0.3292
+              ]
+            },
+            "mean_pass_frac": {
+              "mean": 0.218,
+              "std": 0.0,
+              "min": 0.218,
+              "max": 0.218,
+              "values": [
+                0.218
+              ]
+            },
+            "mean_rl_reward": {
+              "mean": 0.3001,
+              "std": 0.0,
+              "min": 0.3001,
+              "max": 0.3001,
+              "values": [
+                0.3001
+              ]
+            },
+            "truncation_rate": {
+              "mean": 0.0,
+              "std": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "values": [
+                0.0
+              ]
+            },
+            "cot_strict_exact_copy_given_both_valid": {
+              "mean": 0.9956,
+              "std": 0.0,
+              "min": 0.9956,
+              "max": 0.9956,
+              "values": [
+                0.9956
+              ]
+            },
+            "emitted_binary_block_tok_per_byte": {
+              "mean": 1.0074,
+              "std": 0.0,
+              "min": 1.0074,
+              "max": 1.0074,
+              "values": [
+                1.0074
+              ]
+            },
+            "native_tok_per_byte": 1.0,
+            "compression_vs_hex": 2.82,
+            "gsm8k_accuracy": 0.92,
+            "modal_wall_sec": 690.5,
+            "paired": {
+              "42": {
+                "all": "000000001111111111111111110111110001111111101111011101100000000100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+                "unseen": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+                "unseen_passes": {
+                  "tiered_bill": 0,
+                  "shelf_space": 0,
+                  "stepped_area": 0,
+                  "reverse_dial": 0,
+                  "soft_limits": 0,
+                  "stair_key": 0,
+                  "outside_distance": 0,
+                  "adjacent_jump": 0
+                }
+              }
+            }
+          }
+        ],
+        "development_sha256": "2acb93f4b4da1d219a295184ff7954d4ebf7b8c7ccaef9ea1d18e16f895f15ec"
+      }
+    }
+  ],
+  "paired_vs_v3_rl": {
+    "v3_rl": {
+      "wins": 0,
+      "losses": 0
+    },
+    "v3_sft": {
+      "wins": 1,
+      "losses": 1
+    },
+    "checkpoint_420": {
+      "wins": 2,
+      "losses": 4
+    },
+    "checkpoint_840": {
+      "wins": 2,
+      "losses": 1
+    }
+  }
+}

@@ -1,45 +1,50 @@
-# Submission
-
-<!-- One page at most. This file says in words what submission.yaml says in fields, so keep the two in step:
-update this file in the same commit as the manifest, and state no number here that the manifest does not hold. -->
+# Writing executable x86-64 programs with Gemma and byte tokens
 
 ## Track
 
-- Track: <!-- for example opt-gemma or ft-gpt-oss -->
-- Model: <!-- its Hub ID, for example openai/gpt-oss-20b: the same value as extra.model in submission.yaml -->
-- Category (optimization tracks): <!-- data-processing | tokenization | sft-step-time | async-rl | weight-sync | other -->
-- Reference row (optimization tracks): <!-- the row ID, the same value as extra.reference_row in submission.yaml -->
-- Best-use tracks: <!-- modal, baseten, nebius, openrouter, firecrawl, lovable, white-circle, or none -->
-- Team lead: <!-- @github-handle -->
-- Branch of the public fork that holds the final code: <!-- for example work -->
+**ft-gemma** · [google/gemma-4-26B-A4B-it](https://huggingface.co/google/gemma-4-26B-A4B-it) · Team lead @gxenos · Planned public branch `work-open` · No best-use tracks selected
 
 ## What changed and why
 
-<!-- Three to six sentences: what you changed, where in Halo, and why it is better. -->
+We added 256 byte tokens and two delimiters so Gemma can emit executable bytes directly. We trained it on compiled programs with verified outputs, then applied Halo offline GRPO to its own attempts using execution rewards. This improved task success on familiar problems. The [selected checkpoint](https://huggingface.co/gxenos/gemma4-26b-byte258-v3-rl) still rarely solves an unfamiliar problem.
 
 ## Result
 
-<!-- The headline number without and with your change, the unit, and the conditions that fix it: GPU type and
-count, model, sequence length, batch size, seed, repeats. Then one line per measured point, slowdowns included. -->
+Single-turn Pass@1 rose from **0% to 14.72%**. Each model ran on one B200 with temperature 0.2, top-p 0.95, a 5120-token completion limit, 16 concurrent requests and 32 sequence slots. Base and SFT used 8192 tokens of context. RL used 12288 to accommodate a separate retry.
+
+| Count | Base | SFT | RL |
+|---|---:|---:|---:|
+| Seed 42 / 240 | 0 | 32 | 36 |
+| Seed 43 / 240 | 0 | 32 | 35 |
+| Seed 44 / 240 | 0 | 33 | 35 |
+| Total passes / 720 | 0 | 97 | 106 |
+| Familiar / 144 | 0 | 97 | 105 |
+| Unfamiliar / 576 | 0 | 0 | 1 |
+| Valid ELF64 / 720 | 0 | 693 | 673 |
+| Clean execution / 720 | 0 | 170 | 177 |
+| Pass@3 tasks / 240 | 0 | 36 | 42 |
+| Fresh passes / 150 | 0 | 0 | 1 |
+| Fresh Pass@3 tasks / 50 | 0 | 0 | 1 |
+| GSM8K greedy / 100 | 58 | 93 | 92 |
+
+Disassembly feedback left seed 42 at 36 passes. See [measurements and screening](../binary_writing/EXPERIMENTS.md).
 
 ## How to reproduce
 
-```bash
-# the one command from run.command in submission.yaml
-```
+Allow about 32 minutes on one B200 in an isolated Halo environment.
 
-<!-- GPUs it needs, the GPU type you measured on, and how many minutes it takes. -->
+```bash
+python3 binary_writing/eval_official.py --model gxenos/gemma4-26b-byte258-v3-rl --seeds 42,43,44 --fresh-count 50 --gsm8k-count 100 --vllm-max-model-len 12288 --disasm-turns 2 --out /tmp/halo-gemma.json
+```
 
 ## What it builds on
 
-<!-- Anyone else's published work you reused, with links, or "nothing". The same entries as builds_on. -->
+Gemma above, [Machine Code Programming](https://sgiannopoulos.github.io/blog/machine-code-programming/), [GSM8K](https://huggingface.co/datasets/openai/gsm8k), [OASST2](https://huggingface.co/datasets/OpenAssistant/oasst2) and [Self-OSS-Instruct](https://huggingface.co/datasets/bigcode/self-oss-instruct-sc2-exec-filter-50k).
 
 ## Limits
 
-<!-- Where it does not help, what it costs, what you did not test. -->
+The base model emits hex. This comparison combines encoding and training changes. Earlier screening used seed 42 on the main set. Math results are a small probe. The CLI smoke test used staged public files.
 
 ## Acknowledgment
-
-<!-- Filled once per participant, after reading the Competition Terms and the README of this branch. -->
 
 - Rules read and accepted by: `@gxenos`, `2026-12-11`

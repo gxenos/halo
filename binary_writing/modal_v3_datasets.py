@@ -1,13 +1,14 @@
 """Build the V3 SFT and eval/RL datasets on Modal CPU, gate them, and publish the result.
 
-modal run binary_writing/modal_v3_datasets.py --stage tasks
-modal run binary_writing/modal_v3_datasets.py --stage datasets
-modal run binary_writing/modal_v3_datasets.py --stage publish
+modal run binary_writing/modal_v3_datasets.py::main --stage tasks
+modal run binary_writing/modal_v3_datasets.py::main --stage datasets
+modal run binary_writing/modal_v3_datasets.py::publish_app.push_datasets
 """
 
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import random
 import sys
@@ -24,6 +25,8 @@ REPO_ROOT = LOCAL_PKG_DIR.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from binary_writing.development import DEV_ROOT, development_candidates, load_development, select_development  # noqa: E402
+from binary_writing.jsonl_io import read_jsonl  # noqa: E402
 from binary_writing.replay_v3 import (  # noqa: E402
     REPLAY_SHARES,
     gsm8k_conversations,
@@ -45,6 +48,7 @@ from binary_writing.task_a_procedural_v3 import (  # noqa: E402
     generate_v3_tasks,
     interleave_by_family,
 )
+from binary_writing.training_v4 import candidates, distinct_training_tasks  # noqa: E402
 from binary_writing.validate_stage1 import (  # noqa: E402
     normalize_prompt_text,
     row_user_prompt_key,
@@ -108,7 +112,7 @@ image = (
 )
 with image.imports():
     from datasets import Dataset, DatasetDict, load_dataset
-    from huggingface_hub import DatasetCard, HfApi
+    from huggingface_hub import DatasetCard, HfApi, snapshot_download
     from transformers import AutoTokenizer
 
 
@@ -242,8 +246,8 @@ def build_tasks(dry_run: bool = False) -> dict[str, Any]:
     return {**separation, **{tier: len(tasks) for tier, tasks in tiers.items()}}
 
 
-def _load_tokenizer() -> Any:
-    tokenizer = AutoTokenizer.from_pretrained(TOKENIZER_DIR)
+def _load_tokenizer(folder: str = TOKENIZER_DIR) -> Any:
+    tokenizer = AutoTokenizer.from_pretrained(folder)
     if len(tokenizer) != 262402:
         raise RuntimeError(f"expected 262402 tokens, got {len(tokenizer)}")
     tokenizer.chat_template = Path(TEMPLATE_REMOTE_PATH).read_text(encoding="utf-8")
@@ -271,7 +275,9 @@ def _load_replay_sources() -> dict[str, dict[str, list[tuple[str, list[str]]]]]:
     def oasst(split: str) -> list[tuple[str, list[str]]]:
         return list(oasst_conversations(load_dataset("OpenAssistant/oasst2", split=split)))
 
-    instruct = list(instruct_conversations(load_dataset("bigcode/self-oss-instruct-sc2-exec-filter-50k", split="train")))
+    instruct = list(
+        instruct_conversations(load_dataset("bigcode/self-oss-instruct-sc2-exec-filter-50k", split="train"))
+    )
     return {
         "val": {"oasst2": oasst("validation"), "gsm8k": gsm8k("test")[100:], "self_oss_instruct": instruct[:500]},
         "train": {"oasst2": oasst("train"), "gsm8k": gsm8k("train"), "self_oss_instruct": instruct[500:]},
@@ -284,7 +290,7 @@ def build_bridge() -> dict[str, Any]:
     volume.reload()
     tokenizer = AutoTokenizer.from_pretrained(TOKENIZER_DIR)
     sources = _load_replay_sources()
-    probe = [json.loads(line)["question"] for line in GSM8K_PROBE.read_text(encoding="utf-8").splitlines() if line]
+    probe = [row["question"] for row in read_jsonl(GSM8K_PROBE)]
     seen = {normalize_prompt_text(p) for p in probe}
 
     def fits(messages: list[dict[str, Any]]) -> bool:
@@ -302,7 +308,9 @@ def build_bridge() -> dict[str, Any]:
     splits: dict[str, list[dict[str, Any]]] = {}
     loaded = {name: load_split(name) for name in ("validation", "train")}
     for (name, (kept, dropped)), split, seed in zip(loaded.items(), ("val", "train"), (311, 312), strict=True):
-        fresh = select_replay(sources[split], dropped, split=f"bridge_{split}", seen_prompts=seen, fits=fits, seed=seed)
+        fresh = select_replay(
+            sources[split], dropped, split=f"bridge_{split}", seen_prompts=seen, fits=fits, seed=seed
+        )
         rows = [
             {
                 **{key: row[key] for key in ("id", "category", "subcategory", "source_id", "token_count")},
@@ -359,7 +367,7 @@ def build_datasets() -> dict[str, Any]:
         return rows
 
     held_out_prompts = {r["prompt"] for r in eval_rows + rl_rows}
-    probe = [json.loads(line)["question"] for line in GSM8K_PROBE.read_text(encoding="utf-8").splitlines() if line]
+    probe = [row["question"] for row in read_jsonl(GSM8K_PROBE)]
     val_rows, train_rows = sft_rows(tiers["sft_val"]), sft_rows(tiers["sft_train"])
     reserved = {normalize_prompt_text(p) for p in probe}
     seen = reserved | {normalize_prompt_text(row_user_prompt_key(r)) for r in val_rows + train_rows}
@@ -452,7 +460,10 @@ written with coding agents (Gemini and Claude).
     )
 
 
-@app.function(
+publish_app = modal.App("halo-binary-v3-datasets-publish")
+
+
+@publish_app.function(
     image=image,
     cpu=4,
     memory=16384,
@@ -491,16 +502,180 @@ def _merge_card(api: Any, repo: str, card: str) -> bytes:
     return str(merged).encode()
 
 
+def _verify_batches(tasks: list[dict[str, Any]], prior: set[str]) -> list[dict[str, Any]]:
+    chunks = [tasks[i : i + 80] for i in range(0, len(tasks), 80)]
+    verified = []
+    for results in verify_chunk.map(chunks):
+        for result in results:
+            if not result["ok"] and result["error"] == "oversize" and result["task_id"] not in prior:
+                continue
+            if not result["ok"]:
+                raise ValueError(f"{result['task_id']}: {result['error']}")
+            verified.append(result)
+    return verified
+
+
+@app.function(image=image, cpu=2, memory=16384, volumes={"/mnt/halo": volume}, timeout=1800)
+def build_development() -> dict[str, Any]:
+    """Reconstruct the published corpus by ID and verify binaries before checking development overlap."""
+    volume.reload()
+    if (DEV_ROOT / "manifest.json").exists():
+        raise FileExistsError("development split already frozen")
+    prior = {}
+    prompts = set()
+    revisions = {
+        SFT_REPO: "de54f6bf048610e7cb8bb29b72e243778fcf038b",
+        EVAL_RL_REPO: "ddd8f1671c26689ad6faf53b3cfb411e998c2ea3",
+    }
+    for repo, revision in revisions.items():
+        data = load_dataset(repo, revision=revision, token=False)
+        for split in data.values():
+            for row in split:
+                prompt = row["prompt"] if "prompt" in row else row_user_prompt_key(row)
+                prompts.add(normalize_prompt_text(prompt))
+                if row.get("elf_sha256"):
+                    prior[row["id"]] = row["elf_sha256"]
+    if len(prior) != 10680:
+        raise ValueError(f"expected 10680 verified V3 tasks, got {len(prior)}")
+
+    previous = [task for tier in _candidates().values() for task in tier if task["task_id"] in prior]
+    if {t["task_id"] for t in previous} != prior.keys():
+        raise ValueError("published IDs differ from V3 generator")
+    verified = _verify_batches(previous, set(prior))
+    if {t["task_id"]: t["elf_sha256"] for t in verified} != prior:
+        raise ValueError("reconstructed binaries differ from published V3")
+    dev_tasks = _verify_batches(development_candidates(verified), set())
+    rows = select_development(verified, dev_tasks)
+    if any(normalize_prompt_text(r["prompt"]) in prompts for r in rows):
+        raise ValueError("development prompt overlaps a published split")
+    DEV_ROOT.mkdir(parents=True, exist_ok=True)
+    # Reserve both prior and development examples when generating any subsequent training split.
+    reserved = DEV_ROOT / "reserved.jsonl"
+    selected = {r["id"] for r in rows}
+    keys = ("task_id", "family", "params_key", "fingerprint", "spec", "behavior_sig", "elf_sha256", "insns", "split")
+    _write_jsonl(
+        reserved,
+        ({k: t[k] for k in keys} for t in verified + dev_tasks if t["task_id"] in prior or t["task_id"] in selected),
+    )
+    path = DEV_ROOT / "dev.jsonl"
+    _write_jsonl(path, rows)
+    manifest = {
+        "revisions": revisions,
+        "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+        "reserved_sha256": hashlib.sha256(reserved.read_bytes()).hexdigest(),
+        "verified_prior": len(verified),
+        "verified_candidates": len(dev_tasks),
+        "families": dict(Counter(r["family"] for r in rows)),
+        "unseen": sum(r["ood_family"] for r in rows),
+        "total": len(rows),
+    }
+    (DEV_ROOT / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    volume.commit()
+    return manifest
+
+
+@app.function(image=image, cpu=4, memory=24576, volumes={"/mnt/halo": volume}, timeout=2400)
+def prepare_v4(dev_sha256: str) -> dict[str, Any]:
+    """Build the supervised continuation entirely on Modal. No teacher calls or generated replay."""
+    volume.reload()
+    dev = load_development(dev_sha256)
+    meta = json.loads((DEV_ROOT / "manifest.json").read_text())
+    reserved_path = DEV_ROOT / "reserved.jsonl"
+    if (
+        meta["sha256"] != dev_sha256
+        or hashlib.sha256(reserved_path.read_bytes()).hexdigest() != meta["reserved_sha256"]
+    ):
+        raise ValueError("reservation index mismatch")
+    reserved = read_jsonl(reserved_path)
+    output = DATA_ROOT / "v4_a"
+    if (output / "manifest.json").exists():
+        raise FileExistsError("V4 data already prepared")
+    model = Path("/mnt/halo/models/v3_sft")
+    snapshot_download(
+        "gxenos/gemma4-26b-byte258-v3-sft",
+        revision="e032557cd233d7dfdf8f7bd5d1282435a1de6bbf",
+        local_dir=model,
+        token=False,
+        ignore_patterns=["*.pt", "optimizer*"],
+    )
+    volume.commit()
+    tokenizer = _load_tokenizer(str(model))
+    data = load_dataset(SFT_REPO, revision=meta["revisions"][SFT_REPO], token=False)
+    train = list(data["train"])
+    val = [r for r in data["validation"] if r["family"] != "self_oss_instruct"]
+    rng = random.Random(4901)
+    rng.shuffle(train)
+    previous = [r for r in train if r["category"] == "task_a"][:3500]
+    replay = [r for r in train if r["category"] == "general_replay" and r["family"] in {"gsm8k", "oasst2"}]
+    if len(previous) != 3500 or len(replay) != 1050:
+        raise ValueError(f"unexpected V3 mix: {len(previous)} tasks and {len(replay)} replay")
+    prompts = {row_user_prompt_key(r) for r in train + val}
+    prompts.update(normalize_prompt_text(r["prompt"]) for r in dev)
+    for split in ("eval", "rl_train"):
+        prompts.update(normalize_prompt_text(r["prompt"]) for r in read_jsonl(EVAL_RL_DIR / f"{split}.jsonl"))
+    probe = {normalize_prompt_text(row["question"]) for row in read_jsonl(GSM8K_PROBE)}
+    if probe & prompts:
+        raise ValueError("GSM8K probe overlap")
+    prompts.update(probe)
+    raw = candidates(reserved)
+    verified = _verify_batches(raw, set())
+    fresh = []
+    for task in distinct_training_tasks(reserved, verified):
+        plan = task["cot_plan"] or build_deterministic_cot_plan(task)
+        row = build_task_a_sft_row(task, plan, prompt_idx=len(fresh))
+        key = row_user_prompt_key(row)
+        if key in prompts:
+            continue
+        row["token_count"] = len(tokenizer.apply_chat_template(row["messages"], tokenize=True, return_dict=False))
+        if row["token_count"] > V3_MAX_TOKENS:
+            continue
+        prompts.add(key)
+        fresh.append(row)
+        if len(fresh) == 5000:
+            break
+    if len(fresh) != 5000:
+        raise RuntimeError(f"only {len(fresh)} verified new examples survived")
+    rows = previous + fresh + replay
+    rng.shuffle(rows)
+    for key in ("id", "source_id"):
+        if len({r[key] for r in rows + val}) != len(rows) + len(val):
+            raise ValueError(f"duplicate {key}")
+    manifest = {
+        "development_sha256": dev_sha256,
+        "v3_sft_revision": meta["revisions"][SFT_REPO],
+        "train_rows": len(rows),
+        "val_rows": len(val),
+        "train_tokens": sum(r["token_count"] for r in rows),
+        "fresh": len(fresh),
+        "previous": len(previous),
+        "replay": len(replay),
+        "fresh_families": dict(Counter(r["family"] for r in fresh)),
+        "train_sha256": hashlib.sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest(),
+    }
+    _save(output, {"train": rows, "validation": val}, manifest)
+    volume.commit()
+    return manifest
+
+
 @app.local_entrypoint()
-def main(stage: str, dry_run: bool = False) -> None:
-    if stage == "tasks":
+def main(stage: str, dry_run: bool = False, dev_sha256: str = "") -> None:
+    if stage == "v4":
+        if len(dev_sha256) != 64:
+            raise SystemExit("V4 preparation requires the frozen --dev-sha256")
+        result = prepare_v4.remote(dev_sha256)
+    elif stage == "development":
+        result = build_development.remote()
+    elif stage == "tasks":
         result = build_tasks.remote(dry_run=dry_run)
     elif stage == "bridge":
         result = build_bridge.remote()
     elif stage == "datasets":
         result = build_datasets.remote()
-    elif stage == "publish":
-        result = publish.remote()
     else:
-        raise SystemExit(f"unknown stage {stage!r}: expected tasks, bridge, datasets or publish")
+        raise SystemExit(f"unknown stage {stage!r}: expected v4, development, tasks, bridge or datasets")
     print(json.dumps(result, indent=2))
+
+
+@publish_app.local_entrypoint()
+def push_datasets() -> None:
+    print(json.dumps(publish.remote(), indent=2))

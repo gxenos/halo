@@ -1,0 +1,33 @@
+https://modal.com/apps/sgiannopoulos95/main/ap-Obv2VDMN1YUE0MPEDsm71V
+Spawning Modal B200 eval for [base_hex] google/gemma-4-26B-A4B-it (seeds=[42, 43, 44], temp=0.2, fresh=50, disasm_turns=1)
+Spawning Modal B200 eval for [v3_sft] gxenos/gemma4-26b-byte258-v3-sft (seeds=[42, 43, 44], temp=0.2, fresh=50, disasm_turns=1)
+Spawning Modal B200 eval for [v3_rl] gxenos/gemma4-26b-byte258-v3-rl (seeds=[42, 43, 44], temp=0.2, fresh=50, disasm_turns=2)
+=== [v3_sft] Fetching gxenos/gemma4-26b-byte258-v3-sft@e032557cd233d7dfdf8f7bd5d1282435a1de6bbf (zero token) ===
+=== [base_hex] Fetching google/gemma-4-26B-A4B-it@4d7ae4984b7db7de8f8457170b3f1a419ee76d52 (zero token) ===
+=== [v3_rl] Fetching gxenos/gemma4-26b-byte258-v3-rl@383c093f2ef9f772bb533fb1785d9b05366f2247 (zero token) ===
+[eval_official] Launching vLLM: vllm serve /tmp/vllm_official_v3_rl --served-model-name official-v3_rl --moe-backend triton --reasoning-parser gemma4 --max-model-len 12288 --max-num-seqs 32 --host 127.0.0.1 --port 8000
+[eval_official] Launching vLLM: vllm serve /tmp/vllm_official_base_hex --served-model-name official-base_hex --moe-backend triton --reasoning-parser gemma4 --max-model-len 8192 --max-num-seqs 32 --host 127.0.0.1 --port 8000 --chat-template /workspace/jinja-templates/gemma4/gemma4-reasoning-effort.jinja
+[eval_official] Launching vLLM: vllm serve /tmp/vllm_official_v3_sft --served-model-name official-v3_sft --moe-backend triton --reasoning-parser gemma4 --max-model-len 8192 --max-num-seqs 32 --host 127.0.0.1 --port 8000
+[eval_official] vLLM healthy on 127.0.0.1:8000 for /tmp/vllm_official_base_hex
+[eval_official] vLLM healthy on 127.0.0.1:8000 for /tmp/vllm_official_v3_rl
+[eval_official] vLLM healthy on 127.0.0.1:8000 for /tmp/vllm_official_v3_sft
+[eval_official] gxenos/gemma4-26b-byte258-v3-rl seed=42: Pass@1=0.1500 (36/240) | proc_id=0.75 proc_ood=0.0 | elf64=0.9458 exec=0.2500 pf=0.1687 obj=0.2527 blk_tok/B=1.0077 copy=0.9774 (383.5s)
+[eval_official] gxenos/gemma4-26b-byte258-v3-sft seed=42: Pass@1=0.1333 (32/240) | proc_id=0.6667 proc_ood=0.0 | elf64=0.9583 exec=0.2125 pf=0.1515 obj=0.2365 blk_tok/B=1.0076 copy=0.9907 (387.5s)
+[eval_official] google/gemma-4-26B-A4B-it seed=42: Pass@1=0.0000 (0/240) | proc_id=0.0 proc_ood=0.0 | elf64=0.0000 exec=0.0000 pf=0.0000 obj=0.0000 blk_tok/B=None copy=None (538.5s)
+[eval_official] gxenos/gemma4-26b-byte258-v3-rl seed=43: Pass@1=0.1458 (35/240) | proc_id=0.7083 proc_ood=0.0052 | elf64=0.9333 exec=0.2333 pf=0.1625 obj=0.2450 blk_tok/B=1.0077 copy=0.981 (353.5s)
+[eval_official] gxenos/gemma4-26b-byte258-v3-sft seed=43: Pass@1=0.1333 (32/240) | proc_id=0.6667 proc_ood=0.0 | elf64=0.9750 exec=0.2333 pf=0.1707 obj=0.2536 blk_tok/B=1.0076 copy=0.9771 (397.3s)
+[eval_official] google/gemma-4-26B-A4B-it seed=43: Pass@1=0.0000 (0/240) | proc_id=0.0 proc_ood=0.0 | elf64=0.0000 exec=0.0000 pf=0.0000 obj=0.0000 blk_tok/B=104.5 copy=None (532.8s)
+[eval_official] gxenos/gemma4-26b-byte258-v3-rl seed=44: Pass@1=0.1458 (35/240) | proc_id=0.7292 proc_ood=0.0 | elf64=0.9250 exec=0.2542 pf=0.1732 obj=0.2538 blk_tok/B=1.0077 copy=0.972 (364.6s)
+[eval_official] gxenos/gemma4-26b-byte258-v3-sft seed=44: Pass@1=0.1375 (33/240) | proc_id=0.6875 proc_ood=0.0 | elf64=0.9542 exec=0.2625 pf=0.1585 obj=0.2463 blk_tok/B=1.0077 copy=0.9776 (345.1s)
+[eval_official] gxenos/gemma4-26b-byte258-v3-rl 2-turn objdump bonus (seed=42): T1 Pass@1=0.1500 -> T2 Pass@1=0.1500 (+0 recovered, exec 0.2500 -> 0.2208, obj 0.2527 -> 0.2236) (294.2s)
+[eval_official] gxenos/gemma4-26b-byte258-v3-sft fresh unseen OOD (50 tasks, 3 seeds): Pass@1=0.0±0.0 elf64=0.9933 exec=0.1267 obj=0.1327
+[eval_official] gxenos/gemma4-26b-byte258-v3-sft GSM8K (100 items): accuracy=0.9300 (93/100)
+[v3_sft] Saved report to /mnt/halo/evals/official_v3/v3_sft.json (wall=1730.2s)
+[eval_official] google/gemma-4-26B-A4B-it seed=44: Pass@1=0.0000 (0/240) | proc_id=0.0 proc_ood=0.0 | elf64=0.0000 exec=0.0000 pf=0.0000 obj=0.0000 blk_tok/B=78.0 copy=None (528.0s)
+[eval_official] gxenos/gemma4-26b-byte258-v3-rl fresh unseen OOD (50 tasks, 3 seeds): Pass@1=0.0067±0.0115 elf64=0.9267 exec=0.1467 obj=0.1343
+[eval_official] gxenos/gemma4-26b-byte258-v3-rl GSM8K (100 items): accuracy=0.9200 (92/100)
+[v3_rl] Saved report to /mnt/halo/evals/official_v3/v3_rl.json (wall=1889.6s)
+[eval_official] google/gemma-4-26B-A4B-it fresh unseen OOD (50 tasks, 3 seeds): Pass@1=0.0±0.0 elf64=0.0 exec=0.0 obj=0.0
+[eval_official] google/gemma-4-26B-A4B-it GSM8K (100 items): accuracy=0.5800 (58/100)
+[base_hex] Saved report to /mnt/halo/evals/official_v3/base_hex.json (wall=2289.4s)
+https://modal.com/apps/sgiannopoulos95/main/ap-Obv2VDMN1YUE0MPEDsm71V

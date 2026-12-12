@@ -76,6 +76,7 @@ from binary_writing.eval_stage2c import (  # noqa: E402
     compute_inline_copy_fidelity,
     grade_step1c_candidate,
 )
+from binary_writing.jsonl_io import read_jsonl  # noqa: E402
 from binary_writing.task_a_compiler import (  # noqa: E402
     CANONICAL_VADDR,
     _limit_child_resources,
@@ -329,19 +330,11 @@ def load_eval_rows(
     p = Path(dataset)
     raw_rows: list[dict[str, Any]] = []
     if p.is_file():
-        raw_rows = [
-            json.loads(ln)
-            for ln in p.read_text(encoding="utf-8").splitlines()
-            if ln.strip()
-        ]
+        raw_rows = read_jsonl(p)
     elif p.is_dir():
         jsonl_candidate = p / f"{split}.jsonl"
         if jsonl_candidate.is_file():
-            raw_rows = [
-                json.loads(ln)
-                for ln in jsonl_candidate.read_text(encoding="utf-8").splitlines()
-                if ln.strip()
-            ]
+            raw_rows = read_jsonl(jsonl_candidate)
         else:
             from datasets import load_from_disk
 
@@ -377,11 +370,7 @@ def load_gsm8k_rows(count: int = 100, *, gsm8k_jsonl: str | None = None) -> list
     if count <= 0:
         return []
     if gsm8k_jsonl and Path(gsm8k_jsonl).is_file():
-        rows = [
-            json.loads(ln)
-            for ln in Path(gsm8k_jsonl).read_text(encoding="utf-8").splitlines()
-            if ln.strip()
-        ]
+        rows = read_jsonl(Path(gsm8k_jsonl))
         return rows[:count]
 
     raw_rows: list[dict[str, Any]] = []

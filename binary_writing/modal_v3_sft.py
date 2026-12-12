@@ -1,8 +1,8 @@
 """Train the V3 checkpoints on Modal: the byte bridge from the base model, then inline-byte SFT from the bridge.
 
-    modal run --detach binary_writing/modal_v3_sft.py --stage bridge
-    modal run --detach binary_writing/modal_v3_sft.py --stage sft
-    modal run --detach binary_writing/modal_v3_sft.py --stage sft_epoch2   # resumes a run stopped after epoch 1
+modal run --detach binary_writing/modal_v3_sft.py --stage bridge
+modal run --detach binary_writing/modal_v3_sft.py --stage sft
+modal run --detach binary_writing/modal_v3_sft.py --stage sft_epoch2   # resumes a run stopped after epoch 1
 """
 
 from __future__ import annotations
@@ -182,7 +182,36 @@ def train_sft_epoch2() -> list[str]:
     )
 
 
+@app.function(image=image, gpu="B200:4", volumes={"/mnt/halo": volume}, timeout=3900)
+def train_v4() -> list[str]:
+    """One full-parameter continuation with a midpoint and final checkpoint."""
+    volume.reload()
+    data = Path("/mnt/halo/datasets/v4_a")
+    source = Path("/mnt/halo/models/v3_sft")
+    _verify_checkpoint(source)
+    manifest = json.loads((data / "manifest.json").read_text())
+    dev = json.loads(Path("/mnt/halo/datasets/v4_dev/manifest.json").read_text())
+    if manifest["development_sha256"] != dev["sha256"] or manifest["train_rows"] != 9550:
+        raise ValueError("unverified development or training split")
+    Path("/scratch").mkdir(exist_ok=True)
+    os.environ["HALO_SCRATCH"] = "/scratch"
+    return _train(
+        source,
+        data / "hf_dataset",
+        CHECKPOINTS / "gemma4-26b-byte258-v4-a",
+        ranks=4,
+        num_train_epochs=1.0,
+        learning_rate=2.0e-6,
+        gradient_accumulation_steps=2,
+        warmup_steps=20,
+        save_strategy="steps",
+        save_steps=0.5,
+        chat_template=TEMPLATE_REMOTE_PATH,
+        force_chat_template=True,
+    )
+
+
 @app.local_entrypoint()
 def main(stage: str) -> None:
-    train = {"bridge": train_bridge, "sft": train_sft, "sft_epoch2": train_sft_epoch2}[stage]
+    train = {"bridge": train_bridge, "sft": train_sft, "sft_epoch2": train_sft_epoch2, "v4": train_v4}[stage]
     print(json.dumps(train.remote(), indent=2))

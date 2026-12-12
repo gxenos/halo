@@ -7,7 +7,7 @@
 # are. Section 7 also says which submission is judged.
 #
 # You submit by pushing your final code, with this file filled in, to your public fork before the cutoff,
-# Dec 10, 11:59 PM CET. Pull requests are not submissions, and nothing replies when you push. The judges
+# Dec 13, 11:59 PM PT (Dec 14, 7:59 AM UTC). Pull requests are not submissions, and nothing replies when you push. The judges
 # rerun and measure your submission after the cutoff.
 #
 # Nothing checks this file before then. Keep to the fields below and to the type of each value: a key this
@@ -31,10 +31,10 @@ track: "ft-gemma"
 partner_tracks: []
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
-title: ""
+title: "Writing executable x86-64 programs with Gemma and byte tokens"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: ""
+description: "We added 256 byte tokens and two delimiters, trained on verified programs, then used Halo offline GRPO with execution rewards. Most solves come from familiar families."
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -54,11 +54,11 @@ base_commit: "f872dce7b4711790923f7981f4140d48be60b4d3"
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: ""       # ONE command that reproduces your result
+  command: "python3 binary_writing/eval_official.py --model gxenos/gemma4-26b-byte258-v3-rl --seeds 42,43,44 --fresh-count 50 --gsm8k-count 100 --vllm-max-model-len 12288 --disasm-turns 2 --out /tmp/halo-gemma.json"
   config: ""        # path of the configuration it uses, if any
   gpus: 1           # GPUs it needs, 1 to 8, on one node
-  hardware: ""      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
-  minutes: null     # how long the command takes on that hardware
+  hardware: "B200"
+  minutes: 32
 
 # ------------------------------------------------------------------------------------------------------------
 # 3. What you measured                                                                          (every track)
@@ -68,18 +68,43 @@ run:
 # and the same data. With a reference row, python scripts/benchmarks/reference/compare.py run measures both,
 # and compare.py report prints the block for this section (README, "Measuring an optimization").
 result:
-  metric: ""        # what you measured, for example "tokens per second per GPU" or "task success"
-  unit: ""
-  baseline: null    # headline number WITHOUT your change (base commit, or the base model)
-  value: null       # the same WITH it
-  repeats: null     # how many times you measured each side. At least 3.
-  seed: null
-  conditions: ""    # anything else that fixes the measurement: batch size, context length, sampling settings
+  metric: "Single-turn Pass@1"
+  unit: "percent"
+  baseline: 0
+  value: 14.72
+  repeats: 3
+  seed: 42
+  conditions: "240 tasks per seed (42, 43, 44), one B200 per model, temperature 0.2, top-p 0.95, 5120 completion tokens, 16 concurrent requests, 32 sequence slots. Base hex and SFT byte context 8192, RL byte context 12288 for a separate retry. Fresh set of 50 uses seed range starting at 4000000. GSM8K greedy once. Points are counts."
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
   # and 128k.
-  points: []        # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
+  points:
+    - {"label": "RL Seed 42 / 240", "baseline": 0, "value": 36}
+    - {"label": "RL Seed 43 / 240", "baseline": 0, "value": 35}
+    - {"label": "RL Seed 44 / 240", "baseline": 0, "value": 35}
+    - {"label": "RL Total passes / 720", "baseline": 0, "value": 106}
+    - {"label": "RL Familiar / 144", "baseline": 0, "value": 105}
+    - {"label": "RL Unfamiliar / 576", "baseline": 0, "value": 1}
+    - {"label": "RL Valid ELF64 / 720", "baseline": 0, "value": 673}
+    - {"label": "RL Clean execution / 720", "baseline": 0, "value": 177}
+    - {"label": "RL Pass@3 tasks / 240", "baseline": 0, "value": 42}
+    - {"label": "RL Fresh passes / 150", "baseline": 0, "value": 1}
+    - {"label": "RL Fresh Pass@3 tasks / 50", "baseline": 0, "value": 1}
+    - {"label": "RL GSM8K greedy / 100", "baseline": 58, "value": 92}
+    - {"label": "SFT Seed 42 / 240", "baseline": 0, "value": 32}
+    - {"label": "SFT Seed 43 / 240", "baseline": 0, "value": 32}
+    - {"label": "SFT Seed 44 / 240", "baseline": 0, "value": 33}
+    - {"label": "SFT Total passes / 720", "baseline": 0, "value": 97}
+    - {"label": "SFT Familiar / 144", "baseline": 0, "value": 97}
+    - {"label": "SFT Unfamiliar / 576", "baseline": 0, "value": 0}
+    - {"label": "SFT Valid ELF64 / 720", "baseline": 0, "value": 693}
+    - {"label": "SFT Clean execution / 720", "baseline": 0, "value": 170}
+    - {"label": "SFT Pass@3 tasks / 240", "baseline": 0, "value": 36}
+    - {"label": "SFT Fresh passes / 150", "baseline": 0, "value": 0}
+    - {"label": "SFT Fresh Pass@3 tasks / 50", "baseline": 0, "value": 0}
+    - {"label": "SFT GSM8K greedy / 100", "baseline": 58, "value": 93}
+    - {"label": "RL seed 42 turn 1 vs turn 2 passes / 240", "baseline": 36, "value": 36}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -92,7 +117,7 @@ optimization:
   category: ""
   # We recommend FineWeb to test on. Name the dataset and subset you measured on, and if it is not FineWeb,
   # explain why in `dataset_reason`.
-  dataset: ""
+  dataset: "gxenos/halo-binary-v3-open-sft"
   subset: ""
   dataset_reason: ""
   post: ""          # Optional: address of your post on X (https://x.com/<you>/status/<number>) about your
@@ -102,15 +127,15 @@ optimization:
 # 5. Post-training tracks                                                                         (ft-* only)
 # ------------------------------------------------------------------------------------------------------------
 finetune:
-  checkpoint: ""        # HuggingFace repo with your checkpoint or adapter. Private while you work;
+  checkpoint: "gxenos/gemma4-26b-byte258-v3-rl"
                         # make it public for your final submission.
-  recipe: ""            # path of the Halo config you trained with
-  command: ""           # the training command you ran. Its seed goes in result.seed.
+  recipe: "configs/v3_offline_grpo.yaml"
+  command: "MODAL_PROFILE=gxenos modal run --detach binary_writing/modal_v3_grpo.py --stage train --round 1 --attempt b --start /mnt/halo/checkpoints/gemma4-26b-byte258-v3-sft-epoch2/checkpoint-805"           # the training command you ran. Its seed goes in result.seed.
   dataset: ""           # where your FULL training dataset is, on HuggingFace
-  dataset_code: ""      # path of the code that generated it
+  dataset_code: "binary_writing/modal_v3_datasets.py"
   generated_with: []    # models that generated the data, each as "<service>: <model>"
-  eval_command: ""      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
-  eval_data: ""         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
+  eval_command: "python3 binary_writing/eval_official.py --model gxenos/gemma4-26b-byte258-v3-rl --seeds 42,43,44 --fresh-count 50 --gsm8k-count 100 --vllm-max-model-len 12288 --disasm-turns 2 --out /tmp/halo-gemma.json"
+  eval_data: "gxenos/halo-binary-v3-open-eval-rl"
   post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
 
@@ -149,18 +174,19 @@ final_review: false
 #      https://huggingface.co/ address here. An archive under 10 MB can be committed instead: list its path,
 #      for example trajectories.tar.gz.
 trajectories: []
-builds_on: []       # anyone else's published work you reused. You only get credit for what you add on top.
+builds_on: ["google/gemma-4-26B-A4B-it", "https://sgiannopoulos.github.io/blog/machine-code-programming/", "openai/gsm8k", "OpenAssistant/oasst2", "bigcode/self-oss-instruct-sc2-exec-filter-50k"]
 writeup: ""         # address of your writeup on your HuggingFace Space or on Lovable, open to anyone
                     # without signing in. Required with final_review: true. Keep it online until results
                     # are out. Cover: what you did and why, method, results, how to
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
                     # a "Platforms used" section.
-artifacts: []       # paths with logs, traces or profiles
+artifacts: ["binary_writing/results", "binary_writing/EXPERIMENTS.md"]
 agents:
   - {name: "Antigravity", model: "Gemini 4 Neon"}
   - {name: "Claude Code", model: "Claude Opus 5.5"}
-notes: ""           # free form: anything else the judges should know
-limitations: ""     # free form: where it does not help, what it costs, what you did not test
+  - {name: "Codex", model: "GPT-6"}
+notes: "Program targets are compiled references. V3 replay includes StarCoder2 Self-OSS-Instruct, OASST2 and GSM8K. Round 1b uses the SFT policy\u2019s own samples and execution rewards. Training assumes existing graded groups on Modal. The public data contains the source tasks. See EXPERIMENTS.md for training stages and the unsuccessful continuation."
+limitations: "Unfamiliar families rarely pass. Earlier V3 screening used seed 42 on the main set. Representation differs from base. Clean execution can still return incorrect output. Math accuracy is a small probe. Times include model staging on Modal. The CLI smoke test used staged public files."
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.
