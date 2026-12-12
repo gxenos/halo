@@ -27,6 +27,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from binary_writing.development import load_development, outcome_summary  # noqa: E402
 from binary_writing.jsonl_io import read_jsonl  # noqa: E402
+from binary_writing.transfer_pairs import load_pairs  # noqa: E402
 
 TEMPLATE_LOCAL_PATH = REPO_ROOT / "jinja-templates" / "gemma4" / "gemma4-reasoning-effort.jinja"
 TEMPLATE_REMOTE_PATH = "/workspace/jinja-templates/gemma4/gemma4-reasoning-effort.jinja"
@@ -175,6 +176,7 @@ def eval_single_model_official(
     disasm_turns: int = 1,
     out_subdir: str = OFFICIAL_OUT_DIR,
     dev_sha256: str = "",
+    pair_screen: bool = False,
 ) -> dict[str, Any]:
     """Copy a volume checkpoint or a public HF model (zero tokens) to local NVMe and run the multi-seed evaluation."""
     if "/workspace" not in sys.path:
@@ -204,7 +206,7 @@ def eval_single_model_official(
     req_mode = spec.get("mode") or "auto"
 
     if dev_sha256:
-        eval_rows = load_development(dev_sha256)
+        eval_rows = load_pairs(dev_sha256) if pair_screen else load_development(dev_sha256)
     else:
         dataset_src = EVAL_JSONL if Path(EVAL_JSONL).is_file() else "gxenos/halo-binary-v3-open-eval-rl"
         eval_rows = load_eval_rows(dataset_src, split="eval", max_samples=max_samples)
@@ -467,10 +469,15 @@ def main(
     disasm_slug: str = "v3_rl",
     out_subdir: str = OFFICIAL_OUT_DIR,
     dev_sha256: str = "",
+    pair_screen: bool = False,
     verify_cli: bool = False,
     local_out: str = "",
 ) -> None:
     """Run official 3-seed Modal evaluation across selected models (or clean-CLI verification)."""
+    if pair_screen:
+        if not dev_sha256 or gsm8k_count or seeds != "42,43":
+            raise ValueError("use the frozen pair digest, seeds 42,43 and no math probe")
+        out_subdir = f"/mnt/halo/evals/v4_dev/pairs/{dev_sha256}"
     if dev_sha256:
         if not seeds or any(not token.isdigit() for token in seeds.split(",")):
             raise ValueError("invalid development seeds")
@@ -532,6 +539,7 @@ def main(
             disasm_turns=turns,
             out_subdir=out_subdir,
             dev_sha256=dev_sha256,
+            pair_screen=pair_screen,
         )
         handles.append((spec["slug"], h))
 

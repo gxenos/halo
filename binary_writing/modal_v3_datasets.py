@@ -25,7 +25,7 @@ REPO_ROOT = LOCAL_PKG_DIR.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from binary_writing import training_v5  # noqa: E402
+from binary_writing import training_v5, transfer_pairs  # noqa: E402
 from binary_writing.development import DEV_ROOT, development_candidates, load_development, select_development  # noqa: E402
 from binary_writing.jsonl_io import read_jsonl  # noqa: E402
 from binary_writing.replay_v3 import (  # noqa: E402
@@ -663,9 +663,44 @@ def prepare_v4(dev_sha256: str, transfer: bool = False) -> dict[str, Any]:
     return manifest
 
 
+@app.function(image=compile_image, cpu=3, memory=16384, volumes={"/mnt/halo": volume}, timeout=1800)
+def freeze_pairs():
+    volume.reload()
+    root = transfer_pairs.ROOT
+    if root.exists():
+        raise FileExistsError(root)
+    reserved = DEV_ROOT / "reserved.jsonl"
+    if hashlib.sha256(reserved.read_bytes()).hexdigest() != "beba68d83d17a11b1c63bf33a5e7b564bf416d57ad4d452a18b6361a6c82c745":
+        raise ValueError("unexpected prior split")
+    prior = read_jsonl(reserved)
+    # Rebuild scalar references from the previous continuations to exclude equivalent behavior.
+    scalar = [t for t in candidates(prior) + training_v5.candidates()
+              if t["family"] in ("chain_expression", "quotient_affine")]
+    groups = list(transfer_pairs.generate())
+    checked = _verify_batches(scalar + [t for _, pair in groups for t, _ in pair], set())
+    prior.extend(t for t in checked if t["family"] != "five_operations")
+    for name in ("v4_a", "v5_a"):
+        with (DATA_ROOT / name / "train.jsonl").open() as lines:
+            for line in lines:
+                row = json.loads(line)
+                prior.append({k: row.get(k) for k in ("elf_sha256", "behavior_sig")})
+    rows = transfer_pairs.select(groups, checked, prior)
+    root.mkdir()
+    manifest = {}
+    for split, subset in (("screen", rows[:600]), ("confirm", rows[600:])):
+        path = root / f"{split}.jsonl"
+        _write_jsonl(path, subset)
+        manifest[split] = hashlib.sha256(path.read_bytes()).hexdigest()
+    (root / "manifest.json").write_text(json.dumps(manifest))
+    volume.commit()
+    return manifest
+
+
 @app.local_entrypoint()
 def main(stage: str, dry_run: bool = False, dev_sha256: str = "") -> None:
-    if stage in ("v4", "v5"):
+    if stage == "pairs":
+        result = freeze_pairs.remote()
+    elif stage in ("v4", "v5"):
         if len(dev_sha256) != 64:
             raise SystemExit("V4 preparation requires the frozen --dev-sha256")
         result = prepare_v4.remote(dev_sha256, stage == "v5")

@@ -70,3 +70,32 @@ do
   modal run binary_writing/modal_eval_official.py::main --models "/mnt/halo/checkpoints/gemma4-26b-byte258-v5-a/checkpoint-$step" --seeds 42 --fresh-count 0 --disasm-slug none --dev-sha256 "$digest" --out-subdir /mnt/halo/evals/v4_dev/v5_a/seed42
 done
 ```
+
+## Paired arithmetic diagnostic
+
+Does V5 combine familiar operations in new orders? We froze two sets of 100 pairs before sampling. The instructions specify a five-operation expression over one unsigned integer. V5 training chains had two to four operations. Pair members use the same inputs and constants and differ by one operation. Each operation order occurs once across the two sets. We require at least six distinguishing tests, at least four distinct outputs per member and native verification against an independent Python calculation. We excluded exact previous program hashes, checked prior behavior signatures and checked fixed probes against the V3 and development index and regenerated scalar candidates from V4 and V5.
+
+Each cell counts pairs where both programs passed all tests, out of 100, for seeds 42 and 43 respectively. English is templated prose. Formula and ordered steps are mechanical rewrites. All three use the same tasks and grading, with separate single-turn prompts. The sets are research diagnostics only.
+
+| Split | Model | English | Formula | Ordered steps |
+|---|---|---:|---:|---:|
+| Screen | Round 1b | 0 / 0 | 0 / 0 | 0 / 0 |
+| Screen | V4 step 840 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Screen | V5 step 1265 | 94 / 94 | 98 / 99 | 95 / 96 |
+| Confirmation | Round 1b | 0 / 0 | 0 / 0 | 0 / 0 |
+| Confirmation | V4 step 840 | 0 / 0 | 1 / 1 | 0 / 0 |
+| Confirmation | V5 step 1265 | 93 / 91 | 94 / 94 | 94 / 94 |
+
+V5 cleared the five-pair improvement threshold against both baselines in English on both screening seeds. This triggered confirmation. The ordered steps did not improve on English by five pairs on both seeds, so we skipped instruction-to-plan training. The diagnostic demonstrates transfer within a familiar arithmetic structure. None of these models solved any of the 192 unfamiliar development tasks at seed 42. Round 1b remains selected.
+
+[Screen outcomes](results/pairs_score.json) and [confirmation outcomes](results/pairs_confirm.json) include paired success bits, per-view counts and the frozen digests. To reproduce on a populated Modal volume, freeze once in a new transfer_pairs directory and use each reported digest in turn. Use the same Modal profile as above.
+
+```bash
+modal run binary_writing/modal_v3_datasets.py::main --stage pairs
+for digest in 96b697b8294301c7efac4560731d0a20cd54b8897aebb343a55c84ffcc59d7d3 baa76c66bb89f36ad09269f97d82d03ead4c2d206b6f3d2a92a360d3fac1cf61
+do
+  modal run binary_writing/modal_eval_official.py::main --models v3_rl,/mnt/halo/checkpoints/gemma4-26b-byte258-v4-a/checkpoint-840,/mnt/halo/checkpoints/gemma4-26b-byte258-v5-a/checkpoint-1265 --seeds 42,43 --fresh-count 0 --gsm8k-count 0 --disasm-slug none --pair-screen --dev-sha256 "$digest"
+done
+```
+
+For each model and seed, pass the ordered bit string in `paired[seed]["all"]` to `binary_writing.transfer_pairs.summarize`.
