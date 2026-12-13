@@ -77,7 +77,7 @@ class TestEvalOfficial(unittest.TestCase):
             (p_base / "config.json").write_text(json.dumps({"text_config": {"vocab_size": 262144}}))
             self.assertEqual(detect_eval_mode(str(p_base)), "hex")
 
-        self.assertEqual(detect_eval_mode("gxenos/gemma4-26b-byte258-step3v2-rl"), "byte_tokens")
+        self.assertEqual(detect_eval_mode("gxenos/gemma4-26b-byte258-v3-rl"), "byte_tokens")
         with patch("binary_writing.eval_official._fetch_public_hf_json", return_value={"text_config": {"vocab_size": 262144}}):
             self.assertEqual(detect_eval_mode("google/gemma-4-26B-A4B-it"), "hex")
         self.assertEqual(detect_eval_mode("google/gemma-4-26B-A4B-it", requested="byte_tokens"), "byte_tokens")
@@ -278,7 +278,7 @@ class TestEvalOfficial(unittest.TestCase):
                 rep = evaluate_model_on_server(
                     "http://mock",
                     "mock-model",
-                    model_id="gxenos/gemma4-26b-byte258-step3v2-rl",
+                    model_id="gxenos/gemma4-26b-byte258-v3-rl",
                     mode="byte_tokens",
                     eval_rows=loaded,
                     seeds=[42, 43, 44],

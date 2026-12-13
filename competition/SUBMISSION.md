@@ -2,11 +2,11 @@
 
 ## Track
 
-**ft-gemma** · [google/gemma-4-26B-A4B-it](https://huggingface.co/google/gemma-4-26B-A4B-it) · Team lead @gxenos · Planned public branch `work-open` · No best-use tracks selected
+**ft-gemma** · [google/gemma-4-26B-A4B-it](https://huggingface.co/google/gemma-4-26B-A4B-it) · Team lead @gxenos · Public submission branch `work-open` · Best use of Modal
 
 ## What changed and why
 
-We added 256 byte tokens and two delimiters so Gemma can emit executable bytes directly. We trained it on compiled programs with verified outputs, then applied Halo offline GRPO to its own attempts using execution rewards. This improved task success on familiar problems. The [selected checkpoint](https://huggingface.co/gxenos/gemma4-26b-byte258-v3-rl) still rarely solves an unfamiliar problem.
+Following [Large Byte Model](https://arxiv.org/abs/2606.02834), we initialized new embeddings from existing token representations. We added 256 byte tokens and two delimiters so Gemma can emit executable bytes directly. We trained it on compiled programs with verified outputs, then applied Halo offline GRPO to its own attempts using execution rewards. This improved task success on familiar problems. The [selected checkpoint](https://huggingface.co/gxenos/gemma4-26b-byte258-v3-rl) still rarely solves an unfamiliar problem.
 
 ## Result
 
@@ -36,6 +36,10 @@ Allow about 32 minutes on one B200 in an isolated Halo environment.
 ```bash
 python3 binary_writing/eval_official.py --model gxenos/gemma4-26b-byte258-v3-rl --seeds 42,43,44 --fresh-count 50 --gsm8k-count 100 --vllm-max-model-len 12288 --disasm-turns 2 --out /tmp/halo-gemma.json
 ```
+
+## Platforms used
+
+Modal ran the bridge on two B200s and SFT and offline GRPO on four B200s with expert parallelism. Rollouts and evaluation used one B200 per model. Separate CPU workers graded programs. Hugging Face hosts the [SFT data](https://huggingface.co/datasets/gxenos/halo-binary-v3-open-sft), [evaluation and RL prompts](https://huggingface.co/datasets/gxenos/halo-binary-v3-open-eval-rl) and [rollout policy](https://huggingface.co/gxenos/gemma4-26b-byte258-v3-sft). See [training dependencies and versions](../binary_writing/SOURCES.md).
 
 ## What it builds on
 
