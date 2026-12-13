@@ -175,7 +175,7 @@ final_review: false
 #      for example trajectories.tar.gz.
 trajectories: []
 builds_on: ["https://arxiv.org/abs/2606.02834", "bigcode/starcoder2-15b", "google/gemma-4-26B-A4B-it", "https://sgiannopoulos.github.io/blog/machine-code-programming/", "openai/gsm8k", "OpenAssistant/oasst2", "bigcode/self-oss-instruct-sc2-exec-filter-50k"]
-writeup: ""         # address of your writeup on your HuggingFace Space or on Lovable, open to anyone
+writeup: "https://huggingface.co/spaces/gxenos/gemma-byte-writing"         # address of your writeup on your HuggingFace Space or on Lovable, open to anyone
                     # without signing in. Required with final_review: true. Keep it online until results
                     # are out. Cover: what you did and why, method, results, how to
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and

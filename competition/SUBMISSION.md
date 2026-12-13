@@ -2,7 +2,7 @@
 
 ## Track
 
-**ft-gemma** · [google/gemma-4-26B-A4B-it](https://huggingface.co/google/gemma-4-26B-A4B-it) · Team lead @gxenos · Public submission branch `work-open` · Best use of Modal
+**ft-gemma** · [google/gemma-4-26B-A4B-it](https://huggingface.co/google/gemma-4-26B-A4B-it) · Team lead @gxenos · Public submission branch `work-open` · Best use of Modal · [Writeup](https://huggingface.co/spaces/gxenos/gemma-byte-writing)
 
 ## What changed and why
 
