@@ -136,7 +136,7 @@ finetune:
   generated_with: ["Hugging Face: bigcode/starcoder2-15b (Self-OSS-Instruct replay)", "Modal: gxenos/gemma4-26b-byte258-v3-sft (policy rollouts)"]    # models that generated the data, each as "<service>: <model>"
   eval_command: "python3 binary_writing/eval_official.py --model gxenos/gemma4-26b-byte258-v3-rl --seeds 42,43,44 --fresh-count 50 --gsm8k-count 100 --vllm-max-model-len 12288 --disasm-turns 2 --out /tmp/halo-gemma.json"
   eval_data: "gxenos/halo-binary-v3-open-eval-rl"
-  post: "https://x.com/georgexenosai/status/2132081446915318206"              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
+  post: "https://x.com/georgexenosai/status/2132150381216186658"              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
 
 # ------------------------------------------------------------------------------------------------------------
