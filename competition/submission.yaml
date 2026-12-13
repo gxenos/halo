@@ -185,7 +185,7 @@ agents:
   - {name: "Antigravity", model: "Gemini 4 Neon"}
   - {name: "Claude Code", model: "Claude Opus 5.5"}
   - {name: "Codex", model: "GPT-6"}
-notes: "Program targets are compiled references. V3 replay includes StarCoder2 Self-OSS-Instruct, OASST2 and GSM8K. Round 1b uses the SFT policy\u2019s own samples and execution rewards. The public data includes both supervised stages and saved RL groups. See SOURCES.md for restoration on Modal. See EXPERIMENTS.md for training stages and the V4–V6 development screens."
+notes: "Program targets are compiled references. V3 replay includes StarCoder2 Self-OSS-Instruct, OASST2 and GSM8K. Round 1b uses the SFT policy\u2019s own samples and execution rewards. Hugging Face hosts the public checkpoints, both supervised datasets, saved RL groups and the interactive writeup. See SOURCES.md for restoration on Modal. See EXPERIMENTS.md for training stages and the V4–V6 development screens."
 limitations: "Unfamiliar families rarely pass. Earlier V3 screening used seed 42 on the main set. Representation differs from base. Clean execution can still return incorrect output. Math accuracy is a small probe. Times include model staging on Modal. The CLI smoke test used staged public files."
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
