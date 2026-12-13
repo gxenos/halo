@@ -39,7 +39,7 @@ python3 binary_writing/eval_official.py --model gxenos/gemma4-26b-byte258-v3-rl 
 
 ## Platforms used
 
-Modal ran the bridge on two B200s and SFT and offline GRPO on four B200s with expert parallelism. Rollouts and evaluation used one B200 per model. Separate CPU workers graded programs. Hugging Face hosts the [SFT data](https://huggingface.co/datasets/gxenos/halo-binary-v3-open-sft), [evaluation and RL prompts](https://huggingface.co/datasets/gxenos/halo-binary-v3-open-eval-rl) and [rollout policy](https://huggingface.co/gxenos/gemma4-26b-byte258-v3-sft). See [training dependencies and versions](../binary_writing/SOURCES.md).
+Modal ran the bridge on two B200s and SFT and offline GRPO on four B200s with expert parallelism. Rollouts and evaluation used one B200 per model. Separate CPU workers graded programs. Hugging Face hosts the [full training data](https://huggingface.co/datasets/gxenos/halo-binary-v3-training) (byte SFT, program SFT and saved RL groups), [evaluation and RL prompts](https://huggingface.co/datasets/gxenos/halo-binary-v3-open-eval-rl) and [rollout policy](https://huggingface.co/gxenos/gemma4-26b-byte258-v3-sft). See [versions, restore instructions and separate research datasets](../binary_writing/SOURCES.md).
 
 ## What it builds on
 

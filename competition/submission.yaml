@@ -131,7 +131,7 @@ finetune:
                         # make it public for your final submission.
   recipe: "configs/v3_offline_grpo.yaml"
   command: "MODAL_PROFILE=gxenos modal run --detach binary_writing/modal_v3_grpo.py --stage train --round 1 --attempt b --start /mnt/halo/checkpoints/gemma4-26b-byte258-v3-sft-epoch2/checkpoint-805"           # the training command you ran. Its seed goes in result.seed.
-  dataset: "gxenos/halo-binary-v3-open-sft"           # where your FULL training dataset is, on HuggingFace
+  dataset: "gxenos/halo-binary-v3-training"           # where your FULL training dataset is, on HuggingFace
   dataset_code: "binary_writing/modal_v3_datasets.py"
   generated_with: ["Hugging Face: bigcode/starcoder2-15b (Self-OSS-Instruct replay)", "Modal: gxenos/gemma4-26b-byte258-v3-sft (policy rollouts)"]    # models that generated the data, each as "<service>: <model>"
   eval_command: "python3 binary_writing/eval_official.py --model gxenos/gemma4-26b-byte258-v3-rl --seeds 42,43,44 --fresh-count 50 --gsm8k-count 100 --vllm-max-model-len 12288 --disasm-turns 2 --out /tmp/halo-gemma.json"
@@ -185,7 +185,7 @@ agents:
   - {name: "Antigravity", model: "Gemini 4 Neon"}
   - {name: "Claude Code", model: "Claude Opus 5.5"}
   - {name: "Codex", model: "GPT-6"}
-notes: "Program targets are compiled references. V3 replay includes StarCoder2 Self-OSS-Instruct, OASST2 and GSM8K. Round 1b uses the SFT policy\u2019s own samples and execution rewards. Training assumes existing graded groups on Modal. The public data contains the source tasks. See EXPERIMENTS.md for training stages and the V4–V6 development screens."
+notes: "Program targets are compiled references. V3 replay includes StarCoder2 Self-OSS-Instruct, OASST2 and GSM8K. Round 1b uses the SFT policy\u2019s own samples and execution rewards. The public data includes both supervised stages and saved RL groups. See SOURCES.md for restoration on Modal. See EXPERIMENTS.md for training stages and the V4–V6 development screens."
 limitations: "Unfamiliar families rarely pass. Earlier V3 screening used seed 42 on the main set. Representation differs from base. Clean execution can still return incorrect output. Math accuracy is a small probe. Times include model staging on Modal. The CLI smoke test used staged public files."
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
